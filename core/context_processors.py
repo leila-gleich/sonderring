@@ -1,15 +1,16 @@
 from django.conf import settings
 from django.db.models import Q
 from django.utils import timezone
-from core.models import UserProfile, Trip, order_current_and_upcoming_trips
+from core.models import UserProfile, Trip, PotentialTrip, order_current_and_upcoming_trips
 
 
 def auth_feature_flags(request):
     """
     Exposes authentication/OAuth feature flags and global navbar context
-    (active TripSpaces dropdown items & current year for the global Create Trip modal).
+    (active TripSpaces dropdown items, active Potential Trips count, & current year).
     """
     nav_active_trips = Trip.objects.none()
+    nav_potential_trips_count = 0
     user_id = request.session.get('user_id')
     if user_id:
         user = UserProfile.objects.filter(id=user_id, is_active=True).first()
@@ -18,10 +19,15 @@ def auth_feature_flags(request):
                 Q(created_by=user) | Q(members__user=user)
             ).distinct()
             nav_active_trips = order_current_and_upcoming_trips(user_trips)
+            nav_potential_trips_count = PotentialTrip.objects.filter(
+                created_by=user,
+                status__in=['POLLING', 'DATES_LOCKED']
+            ).count()
 
     return {
         'ENABLE_GOOGLE_OAUTH': getattr(settings, 'ENABLE_GOOGLE_OAUTH', False),
         'ENABLE_DEMO_SWITCHER': getattr(settings, 'ENABLE_DEMO_SWITCHER', False),
         'nav_active_trips': nav_active_trips,
+        'nav_potential_trips_count': nav_potential_trips_count,
         'now_year': timezone.now().year,
     }

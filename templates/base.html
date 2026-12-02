@@ -61,6 +61,11 @@
             {% else %}
             <a href="{% url 'core:dashboard' %}" class="nav-link">TripSpaces</a>
             {% endif %}
+            {% if current_user %}
+            <a href="{% url 'core:potential_trips_list' %}" class="nav-link nav-potential-link">
+                Potential Trips{% if nav_potential_trips_count %} <span class="nav-trips-badge">{{ nav_potential_trips_count }}</span>{% endif %}
+            </a>
+            {% endif %}
             <a href="{% url 'core:profile' %}" class="nav-link">Profile</a>
             <a href="http://sonderring.com" target="_blank" class="nav-link">Prototype ↗</a>
             {% if current_user %}
@@ -306,6 +311,84 @@
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" onclick="closeModal('createTripModal')">Cancel</button>
                     <button type="submit" class="btn btn-primary">Create TripSpace</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==========================================
+         GLOBAL CREATE POTENTIAL TRIP MODAL
+         ========================================== -->
+    <div id="createPotentialTripModal" class="modal-backdrop">
+        <div class="modal-card modal-card-wide">
+            <div class="modal-header">
+                <div>
+                    <h2 class="modal-title">📊 Create a Potential Trip Poll</h2>
+                    <p class="modal-subtitle">Poll friends (no account needed!) on dates, places, and dimensions before converting into a TripSpace.</p>
+                </div>
+                <button type="button" class="modal-close" onclick="closeModal('createPotentialTripModal')">×</button>
+            </div>
+            <form method="POST" action="{% url 'core:create_potential_trip' %}" class="modal-form">
+                {% csrf_token %}
+                <div class="form-group">
+                    <label class="form-label">Potential Trip Title <span class="required">*</span></label>
+                    <input type="text" name="title" class="form-control" placeholder="e.g. Mountain Weekend 26, Spring Ski Trip, Wine Country Getaway" required>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Short Intro / Pitch (Optional)</label>
+                    <textarea name="description" class="form-control" rows="2" placeholder="e.g. Let's find a weekend and destination that works for the whole crew!"></textarea>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-col">
+                        <label class="form-label">Cost per Night (Optional)</label>
+                        <input type="number" name="cost_per_night" step="0.01" min="0" class="form-control" placeholder="e.g. 250.00">
+                    </div>
+                    <div class="form-col">
+                        <label class="form-label">Total Cost (Optional)</label>
+                        <input type="number" name="total_cost" step="0.01" min="0" class="form-control" placeholder="e.g. 750.00">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Additional Notes (Optional)</label>
+                    <input type="text" name="additional_notes" class="form-control" placeholder="e.g. Looking for a 4-bedroom cabin with a hot tub, split evenly by headcount">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Poll Sections &amp; Dimensions</label>
+                    <small class="form-hint" style="display:block; margin-bottom:0.5rem;">Choose what to vote on now—you can toggle any dimension (like Stay) on or off later once dates &amp; location are locked.</small>
+                    <div class="ptrip-checkbox-grid">
+                        <label class="ptrip-check-pill"><input type="checkbox" name="enable_dates" checked> <span>📅 Dates</span></label>
+                        <label class="ptrip-check-pill"><input type="checkbox" name="enable_places" checked> <span>📍 Places</span></label>
+                        <label class="ptrip-check-pill"><input type="checkbox" name="enable_constraints"> <span>⏱️ Length &amp; Travel Time</span></label>
+                        <label class="ptrip-check-pill"><input type="checkbox" name="enable_stay"> <span>🏨 Stay</span></label>
+                        <label class="ptrip-check-pill"><input type="checkbox" name="enable_move"> <span>✈️ Move</span></label>
+                        <label class="ptrip-check-pill"><input type="checkbox" name="enable_taste"> <span>🍽️ Taste</span></label>
+                        <label class="ptrip-check-pill"><input type="checkbox" name="enable_play"> <span>🎭 Play</span></label>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-col">
+                        <label class="form-label">Initial Date Options (One per line, optional)</label>
+                        <textarea name="initial_dates" class="form-control" rows="3" placeholder="12/18 - 12/20&#10;1/15 - 1/18 (MLK Weekend)&#10;Later Jan - Feb"></textarea>
+                    </div>
+                    <div class="form-col">
+                        <label class="form-label">Initial Place Options (One per line, optional)</label>
+                        <textarea name="initial_places" class="form-control" rows="3" placeholder="Lake Arrowhead (1.5-2.5 hrs)&#10;Paso Robles (4-5 hrs)&#10;Ojai (1-2 hrs)"></textarea>
+                    </div>
+                </div>
+
+                <div class="ptrip-settings-inline">
+                    <label class="ptrip-inline-check"><input type="checkbox" name="allow_guest_options" checked> Allow guests to suggest their own options</label>
+                    <label class="ptrip-inline-check"><input type="checkbox" name="show_voter_names" checked> Show who voted for each option</label>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('createPotentialTripModal')">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Create Potential Trip Poll</button>
                 </div>
             </form>
         </div>

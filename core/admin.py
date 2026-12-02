@@ -1,5 +1,9 @@
 from django.contrib import admin
-from .models import UserProfile, Trip, TripMember, Stay, Move, Taste, Play, Attachment, OAuthIdentity, SecurityAuditLog
+from .models import (
+    UserProfile, Trip, TripMember, Stay, Move, Taste, Play,
+    Attachment, OAuthIdentity, SecurityAuditLog,
+    PotentialTrip, PollParticipant, PollOption, PollVote, PollComment,
+)
 
 
 class OAuthIdentityInline(admin.TabularInline):
@@ -117,4 +121,50 @@ class SecurityAuditLogAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+class PollOptionInline(admin.TabularInline):
+    model = PollOption
+    extra = 0
+    fields = ('section', 'title', 'subtitle', 'cost_per_night', 'total_cost', 'link')
+
+
+class PollParticipantInline(admin.TabularInline):
+    model = PollParticipant
+    extra = 0
+    fields = ('display_name', 'email', 'user', 'preferred_length', 'travel_time_tolerance')
+
+
+@admin.register(PotentialTrip)
+class PotentialTripAdmin(admin.ModelAdmin):
+    list_display = ('title', 'status', 'created_by', 'cost_per_night', 'total_cost', 'converted_trip', 'created_at')
+    list_filter = ('status', 'enable_dates', 'enable_places', 'enable_stay', 'enable_move', 'enable_taste', 'enable_play')
+    search_fields = ('title', 'description', 'additional_notes', 'share_token')
+    inlines = [PollOptionInline, PollParticipantInline]
+
+
+@admin.register(PollOption)
+class PollOptionAdmin(admin.ModelAdmin):
+    list_display = ('title', 'section', 'potential_trip', 'cost_per_night', 'total_cost', 'created_at')
+    list_filter = ('section', 'potential_trip')
+    search_fields = ('title', 'subtitle', 'additional_notes', 'location')
+
+
+@admin.register(PollParticipant)
+class PollParticipantAdmin(admin.ModelAdmin):
+    list_display = ('display_name', 'potential_trip', 'user', 'email', 'created_at')
+    list_filter = ('potential_trip',)
+    search_fields = ('display_name', 'email')
+
+
+@admin.register(PollVote)
+class PollVoteAdmin(admin.ModelAdmin):
+    list_display = ('participant', 'option', 'value', 'updated_at')
+    list_filter = ('value',)
+
+
+@admin.register(PollComment)
+class PollCommentAdmin(admin.ModelAdmin):
+    list_display = ('author_name', 'potential_trip', 'option', 'created_at')
+    search_fields = ('author_name', 'body')
 

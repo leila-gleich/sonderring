@@ -355,6 +355,42 @@
 
 ---
 
+## Epic 12: Potential Trips Module (Pre-Trip Polling, Dimension Voting & TripSpace Conversion)
+
+### US-PT-01: Modular Potential Trip Poll with Costs & Notes
+**As a** trip organizer,  
+**I want to** create a dedicated Potential Trip poll with candidate dates and places, optional `cost_per_night`, `total_cost`, and plain-text `additional_notes`, and toggleable Sonderring dimensions (`Stay`, `Move`, `Taste`, `Play`),  
+**So that** my group can first align on when and where to go, then seamlessly vote on lodging and trip ideas on the same link without cluttering active TripSpaces.
+
+#### Acceptance Criteria
+- **AC-PT-01.1**: `PotentialTrip` is modeled independently from `Trip` (`potential_trips` table) with a unique capability `share_token` and optional `cost_per_night`, `total_cost`, and `additional_notes` fields.
+- **AC-PT-01.2**: Organizers can toggle `enable_dates`, `enable_places`, `enable_constraints`, `enable_stay`, `enable_move`, `enable_taste`, and `enable_play` at creation or anytime afterward.
+- **AC-PT-01.3**: Each `PollOption` supports optional `cost_per_night`, `total_cost`, `additional_notes` (plain text), `link`, `location`, `subtitle`, and structured `start_date`/`end_date` (for Dates).
+- **AC-PT-01.4**: Organizers can lock winning `DATE` and `PLACE` options in-place (`status = 'DATES_LOCKED'`) and enable `Stay` as the guided next step on the same shareable link.
+
+### US-PT-02: Zero-Signup Guest Voting, Comments & Suggestions
+**As a** non-user friend invited to a potential trip,  
+**I want to** open a shareable poll link (`/plan/<share_token>/`) to vote on dates, places, and enabled dimensions (upvote/downvote), leave comments, and optionally suggest options without creating an account,  
+**So that** everyone in the group chat can participate effortlessly from their phone.
+
+#### Acceptance Criteria
+- **AC-PT-02.1**: `/plan/<share_token>/` is publicly accessible without login and uses a signed `HttpOnly` cookie (`edit_token`) so returning guests can update votes without duplicate participant entries.
+- **AC-PT-02.2**: Voting controls match each decision type: Dates (`WORKS`/`MAYBE`/`CANT`), Places (`LOVE`/`INTERESTED`/`MAYBE`/`PASS`), and Dimensions (`UP`/`DOWN`).
+- **AC-PT-02.3**: Guests can post per-option and general poll comments, and suggest new options (including `cost_per_night`, `total_cost`, and `additional_notes`) when `allow_guest_options` is enabled.
+- **AC-PT-02.4**: Only the organizer (`created_by`) can edit poll settings, toggle sections, lock winners, delete options, or convert the poll.
+
+### US-PT-03: Convert Potential Trip into a TripSpace
+**As a** trip organizer,  
+**I want to** convert a Potential Trip into a full TripSpace with one action,  
+**So that** the confirmed dates, location, and winning Stay/Move/Taste/Play options transfer automatically without re-entering data.
+
+#### Acceptance Criteria
+- **AC-PT-03.1**: Converting creates a `Trip` (`UPCOMING`) pre-filled from locked/top Place and Date options (`EXACT_RANGE` when start/end dates exist), adds the organizer as `OWNER`, and optionally adds participating Sonderring users as `EDITOR`.
+- **AC-PT-03.2**: Selected Dimension options carry over into `Stay`, `Move`, `Taste`, and `Play` items (`IDEA` or `CONFIRMED`), mapping `total_cost` to price, `link` to booking/web link, and preserving `cost_per_night` and `additional_notes` in the item description.
+- **AC-PT-03.3**: Post-conversion, the Potential Trip transitions to `CONVERTED` (read-only) and the public poll link never exposes private TripSpace items, encrypted confirmation codes, or Vault documents.
+
+---
+
 ## 📊 Traceability Matrix
 
 | Epic / Story ID | Dimension | Scope | Reference Document Section | Primary Template / Code Location |
@@ -376,3 +412,6 @@
 | **US-INC-01** | Global | Incubator | `desired-features.md` § 1, `PRD.md` | `core/models.py`, `templates/consensus_poll.html` |
 | **US-INC-02** | Global | Incubator | `desired-features.md` § 1.4-1.5 | `core/views.py`, `templates/trip_workspace.html` |
 | **US-OPS-01** | Global | Operations | `desired-features.md` § 2, `DATA_MODEL.md` | `core/models.py`, `templates/trip_workspace.html` |
+| **US-PT-01** | Global | Potential Trips | `livingUserStoriesAndAcceptanceCriteria.md` Epic 12 | `core/models.py`, `core/potential_views.py`, `templates/potential_trip_workspace.html` |
+| **US-PT-02** | Global | Public Poll | `livingUserStoriesAndAcceptanceCriteria.md` Epic 12 | `core/potential_views.py`, `templates/public_potential_trip.html` |
+| **US-PT-03** | Global | Conversion | `livingUserStoriesAndAcceptanceCriteria.md` Epic 12 | `core/potential_views.py`, `templates/potential_trip_workspace.html` |

@@ -2978,6 +2978,391 @@ class SpellingAndPluralizationAuditTests(TestCase):
         self.assertNotIn('1 Trippers', content)
 
 
+class PotentialTripModuleTests(TestCase):
+    """
+    Comprehensive tests for the Potential Trips module:
+    - Poll creation with cost_per_night, total_cost, additional_notes, and initial options
+    - Modular section/dimension toggles (Dates, Places, Constraints, Stay, Move, Taste, Play)
+    - Option CRUD with cost_per_night, total_cost, and additional_notes
+    - Zero-signup public guest voting, signed cookie persistence, comments, and guest suggestions
+    - Locking winning Date & Place -> Step 2 Stay voting
+    - Conversion to TripSpace carrying over items and enforcing post-conversion privacy
+    - Organizer RBAC enforcement
+    """
+
+    def setUp(self):
+        self.organizer = UserProfile.objects.create(
+            email='organizer_pt@sonderring.com',
+            handle='organizer_pt',
+            full_name='Leila Organizer',
+            is_active=True,
+        )
+        self.organizer.set_password('StrongPass123!')
+        self.organizer.save()
+
+        self.other_user = UserProfile.objects.create(
+            email='friend_pt@sonderring.com',
+            handle='friend_pt',
+            full_name='Maya Friend',
+            is_active=True,
+        )
+        self.other_user.set_password('StrongPass123!')
+        self.other_user.save()
+
+        self.org_client = Client()
+        s = self.org_client.session
+        s['user_id'] = str(self.organizer.id)
+        s.save()
+
+        self.other_client = Client()
+        s2 = self.other_client.session
+        s2['user_id'] = str(self.other_user.id)
+        s2.save()
+
+        self.guest_client = Client()
+
+    def test_create_potential_trip_with_costs_notes_and_initial_options(self):
+        from core.models import PotentialTrip, PollOption
+
+        resp = self.org_client.post(reverse('core:create_potential_trip'), {
+            'title': 'Mountain Weekend 26',
+            'description': 'Winter cabin trip with friends',
+            'cost_per_night': '250.00',
+            'total_cost': '750.00',
+            'additional_notes': 'Looking for a cabin with a hot tub and easy parking',
+            'enable_dates': 'on',
+            'enable_places': 'on',
+            'enable_constraints': 'on',
+            'allow_guest_options': 'on',
+            'show_voter_names': 'on',
+            'initial_dates': '12/18 - 12/20\n1/15 - 1/18 (MLK Weekend)',
+            'initial_places': 'Lake Arrowhead (1.5-2.5 hrs)\nPaso Robles (4-5 hrs)',
+        }, follow=True)
+        self.assertEqual(resp.status_code, 200)
+
+        ptrip = PotentialTrip.objects.get(title='Mountain Weekend 26')
+        self.assertEqual(str(ptrip.cost_per_night), '250.00')
+        self.assertEqual(str(ptrip.total_cost), '750.00')
+        self.assertEqual(ptrip.additional_notes, 'Looking for a cabin with a hot tub and easy parking')
+        self.assertTrue(ptrip.enable_dates)
+        self.assertTrue(ptrip.enable_places)
+        self.assertTrue(ptrip.enable_constraints)
+        self.assertFalse(ptrip.enable_stay)
+        self.assertTrue(bool(ptrip.share_token))
+
+        self.assertEqual(PollOption.objects.filter(potential_trip=ptrip, section='DATE').count(), 2)
+        self.assertEqual(PollOption.objects.filter(potential_trip=ptrip, section='PLACE').count(), 2)
+
+        content = resp.content.decode('utf-8')
+        self.assertIn('$250 / night', content)
+        self.assertIn('$750 total', content)
+        self.assertIn('Looking for a cabin with a hot tub and easy parking', content)
+
+    def test_toggle_dimensions_and_option_crud_with_costs_and_notes(self):
+        from core.models import PotentialTrip, PollOption
+
+        ptrip = PotentialTrip.objects.create(
+            title='Cabin Poll',
+            created_by=self.organizer,
+            enable_dates=True,
+            enable_places=True,
+            enable_stay=False,
+        )
+
+        # Toggle Stay on via AJAX
+        resp = self.org_client.post(
+            reverse('core:toggle_potential_trip_section', args=[ptrip.id]),
+            {'section': 'stay', 'enabled': '1'},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest'
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json(), {'section': 'stay', 'enabled': True})
+        ptrip.refresh_from_db()
+        self.assertTrue(ptrip.enable_stay)
+
+        # Add a Stay option with cost_per_night, total_cost, and additional_notes
+        resp_add = self.org_client.post(reverse('core:add_poll_option', args=[ptrip.id]), {
+            'section': 'STAY',
+            'title': 'Pine A-Frame Cabin',
+            'subtitle': '4 bed · 8 guests',
+            'item_subtype': 'Home',
+            'location': 'Lake Arrowhead, CA',
+            'link': 'https://example.com/pine-cabin',
+            'cost_per_night': '320.50',
+            'total_cost': '961.50',
+            'additional_notes': 'Hot tub, fire pit, 5 min walk to village',
+        }, follow=True)
+        self.assertEqual(resp_add.status_code, 200)
+
+        opt = PollOption.objects.get(potential_trip=ptrip, title='Pine A-Frame Cabin')
+        self.assertEqual(str(opt.cost_per_night), '320.50')
+        self.assertEqual(str(opt.total_cost), '961.50')
+        self.assertEqual(opt.additional_notes, 'Hot tub, fire pit, 5 min walk to village')
+
+        # Edit the Stay option
+        resp_edit = self.org_client.post(reverse('core:edit_poll_option', args=[ptrip.id, opt.id]), {
+            'title': 'Pine A-Frame Cabin Updated',
+            'subtitle': '4 bed · 10 guests',
+            'item_subtype': 'Home',
+            'location': 'Lake Arrowhead, CA',
+            'link': 'https://example.com/pine-cabin',
+            'cost_per_night': '300.00',
+            'total_cost': '900.00',
+            'additional_notes': 'Price dropped! Still has hot tub',
+        }, follow=True)
+        self.assertEqual(resp_edit.status_code, 200)
+        opt.refresh_from_db()
+        self.assertEqual(opt.title, 'Pine A-Frame Cabin Updated')
+        self.assertEqual(str(opt.cost_per_night), '300.00')
+        self.assertEqual(str(opt.total_cost), '900.00')
+        self.assertEqual(opt.additional_notes, 'Price dropped! Still has hot tub')
+
+        # Delete the option
+        resp_del = self.org_client.post(reverse('core:delete_poll_option', args=[ptrip.id, opt.id]), follow=True)
+        self.assertEqual(resp_del.status_code, 200)
+        self.assertFalse(PollOption.objects.filter(id=opt.id).exists())
+
+    def test_zero_signup_guest_voting_editing_comments_and_suggestions(self):
+        from core.models import PotentialTrip, PollOption, PollParticipant, PollVote, PollComment
+
+        ptrip = PotentialTrip.objects.create(
+            title='Mountain Weekend',
+            cost_per_night='200.00',
+            total_cost='600.00',
+            additional_notes='Bring warm layers',
+            created_by=self.organizer,
+            enable_dates=True,
+            enable_places=True,
+            enable_constraints=True,
+            enable_stay=True,
+            allow_guest_options=True,
+        )
+        d1 = PollOption.objects.create(
+            potential_trip=ptrip, section='DATE', title='1/15 - 1/18 (MLK)',
+            start_date='2027-01-15', end_date='2027-01-18'
+        )
+        p1 = PollOption.objects.create(
+            potential_trip=ptrip, section='PLACE', title='Lake Arrowhead', subtitle='1.5-2.5 hrs'
+        )
+        s1 = PollOption.objects.create(
+            potential_trip=ptrip, section='STAY', title='Cedar Chalet',
+            cost_per_night='350.00', total_cost='1050.00', additional_notes='Lake view deck'
+        )
+
+        # Unauthenticated guest can view public poll
+        public_url = reverse('core:public_poll', args=[ptrip.share_token])
+        get_resp = self.guest_client.get(public_url)
+        self.assertEqual(get_resp.status_code, 200)
+        self.assertContains(get_resp, 'Mountain Weekend')
+        self.assertContains(get_resp, 'Bring warm layers')
+        self.assertContains(get_resp, '$350/night')
+        self.assertContains(get_resp, '$1,050 total')
+        self.assertContains(get_resp, 'Lake view deck')
+
+        # Guest submits votes + constraints without account
+        submit_url = reverse('core:public_poll_submit', args=[ptrip.share_token])
+        post_resp = self.guest_client.post(submit_url, {
+            'display_name': 'Sarah Guest',
+            'email': 'sarah@example.com',
+            f'vote_{d1.id}': 'WORKS',
+            f'vote_{p1.id}': 'LOVE',
+            f'vote_{s1.id}': 'UP',
+            'preferred_length': 'Fri – Sun',
+            'travel_time_tolerance': '2–3 hrs',
+            'constraint_notes': 'Can drive 3 people',
+        }, follow=True)
+        self.assertEqual(post_resp.status_code, 200)
+
+        self.assertEqual(PollParticipant.objects.filter(potential_trip=ptrip).count(), 1)
+        guest = PollParticipant.objects.get(potential_trip=ptrip, display_name='Sarah Guest')
+        self.assertEqual(guest.preferred_length, 'Fri – Sun')
+        self.assertEqual(PollVote.objects.get(option=d1, participant=guest).value, 'WORKS')
+        self.assertEqual(PollVote.objects.get(option=p1, participant=guest).value, 'LOVE')
+        self.assertEqual(PollVote.objects.get(option=s1, participant=guest).value, 'UP')
+
+        # Returning guest updates vote via signed cookie — no duplicate participant created
+        update_resp = self.guest_client.post(submit_url, {
+            f'vote_{s1.id}': 'DOWN',
+        }, follow=True)
+        self.assertEqual(update_resp.status_code, 200)
+        self.assertEqual(PollParticipant.objects.filter(potential_trip=ptrip).count(), 1)
+        self.assertEqual(PollVote.objects.get(option=s1, participant=guest).value, 'DOWN')
+
+        # Guest comments on Stay option
+        comment_url = reverse('core:public_poll_comment', args=[ptrip.share_token])
+        c_resp = self.guest_client.post(comment_url, {
+            'option_id': str(s1.id),
+            'body': 'Love the deck, is parking plowed in winter?',
+        }, follow=True)
+        self.assertEqual(c_resp.status_code, 200)
+        self.assertTrue(PollComment.objects.filter(option=s1, author_name='Sarah Guest').exists())
+
+        # Guest suggests a new Stay option with costs & notes
+        suggest_url = reverse('core:public_poll_suggest_option', args=[ptrip.share_token])
+        sug_resp = self.guest_client.post(suggest_url, {
+            'section': 'STAY',
+            'title': 'Cozy Timber Lodge',
+            'link': 'https://example.com/timber-lodge',
+            'cost_per_night': '280.00',
+            'total_cost': '840.00',
+            'additional_notes': 'Cheaper and has a fireplace',
+        }, follow=True)
+        self.assertEqual(sug_resp.status_code, 200)
+        suggested = PollOption.objects.get(potential_trip=ptrip, title='Cozy Timber Lodge')
+        self.assertEqual(suggested.added_by_participant, guest)
+        self.assertEqual(str(suggested.cost_per_night), '280.00')
+        self.assertEqual(str(suggested.total_cost), '840.00')
+        self.assertEqual(suggested.additional_notes, 'Cheaper and has a fireplace')
+        # Auto-upvoted by suggester
+        self.assertEqual(PollVote.objects.get(option=suggested, participant=guest).value, 'UP')
+
+        # Honeypot spam submission is ignored silently
+        spam_client = Client()
+        spam_client.post(submit_url, {
+            'website_url': 'http://spam.bot',
+            'display_name': 'SpamBot',
+            f'vote_{d1.id}': 'CANT',
+        })
+        self.assertFalse(PollParticipant.objects.filter(display_name='SpamBot').exists())
+
+    def test_lock_date_and_place_then_convert_to_tripspace(self):
+        from core.models import PotentialTrip, PollOption, PollParticipant, PollVote, Trip, TripMember, Stay, Taste
+
+        ptrip = PotentialTrip.objects.create(
+            title='Arrowhead Weekend',
+            description='Group mountain trip',
+            additional_notes='Split lodging evenly',
+            created_by=self.organizer,
+            enable_dates=True,
+            enable_places=True,
+            enable_stay=True,
+            enable_taste=True,
+        )
+        d1 = PollOption.objects.create(
+            potential_trip=ptrip, section='DATE', title='1/15 - 1/18 (MLK)',
+            start_date='2027-01-15', end_date='2027-01-18'
+        )
+        p1 = PollOption.objects.create(
+            potential_trip=ptrip, section='PLACE', title='Lake Arrowhead'
+        )
+        s1 = PollOption.objects.create(
+            potential_trip=ptrip, section='STAY', title='A-Frame Cabin',
+            item_subtype='Home', location='123 Pine Rd, Lake Arrowhead',
+            link='https://example.com/aframe', cost_per_night='300.00',
+            total_cost='900.00', additional_notes='Has hot tub'
+        )
+        t1 = PollOption.objects.create(
+            potential_trip=ptrip, section='TASTE', title='Belgian Waffle Works',
+            item_subtype='Food', location='Arrowhead Village', total_cost='25.00',
+            additional_notes='Great lakefront breakfast'
+        )
+
+        # Registered friend votes on the poll
+        friend_part = PollParticipant.objects.create(
+            potential_trip=ptrip, user=self.other_user,
+            display_name=self.other_user.full_name, email=self.other_user.email
+        )
+        PollVote.objects.create(option=s1, participant=friend_part, value='UP')
+        PollVote.objects.create(option=t1, participant=friend_part, value='UP')
+
+        # Lock winning date and place
+        lock_url = reverse('core:lock_potential_trip_selection', args=[ptrip.id])
+        self.org_client.post(lock_url, {'target': 'DATE', 'option_id': str(d1.id)})
+        self.org_client.post(lock_url, {'target': 'PLACE', 'option_id': str(p1.id)})
+        ptrip.refresh_from_db()
+        self.assertEqual(ptrip.status, 'DATES_LOCKED')
+        self.assertEqual(ptrip.locked_date_option_id, d1.id)
+        self.assertEqual(ptrip.locked_place_option_id, p1.id)
+
+        # Convert to TripSpace
+        convert_url = reverse('core:convert_potential_trip', args=[ptrip.id])
+        conv_resp = self.org_client.post(convert_url, {
+            'title': 'Arrowhead MLK 27',
+            'location': 'Lake Arrowhead',
+            'time_granularity': 'EXACT_RANGE',
+            'start_date': '2027-01-15',
+            'end_date': '2027-01-18',
+            'year': '2027',
+            'description': 'Group mountain trip',
+            f'option_import_{s1.id}': 'CONFIRMED',
+            f'option_import_{t1.id}': 'IDEA',
+            'invite_participant_ids': [str(friend_part.id)],
+        }, follow=True)
+        self.assertEqual(conv_resp.status_code, 200)
+
+        ptrip.refresh_from_db()
+        self.assertEqual(ptrip.status, 'CONVERTED')
+        self.assertIsNotNone(ptrip.converted_trip)
+
+        trip = ptrip.converted_trip
+        self.assertEqual(trip.title, 'Arrowhead MLK 27')
+        self.assertEqual(trip.location, 'Lake Arrowhead')
+        self.assertEqual(trip.time_granularity, 'EXACT_RANGE')
+        self.assertIn('Split lodging evenly', trip.description)
+
+        # Organizer is OWNER, registered participant is EDITOR
+        self.assertTrue(TripMember.objects.filter(trip=trip, user=self.organizer, role='OWNER').exists())
+        self.assertTrue(TripMember.objects.filter(trip=trip, user=self.other_user, role='EDITOR').exists())
+
+        # Stay & Taste items carried over with costs and notes
+        stay = Stay.objects.get(trip=trip, title='A-Frame Cabin')
+        self.assertEqual(stay.status, 'CONFIRMED')
+        self.assertEqual(str(stay.total_price), '900.00')
+        self.assertEqual(stay.booking_link, 'https://example.com/aframe')
+        self.assertIn('Cost per night: $300', stay.description)
+        self.assertIn('Has hot tub', stay.description)
+        self.assertIsNotNone(stay.check_in)
+        self.assertIsNotNone(stay.check_out)
+
+        # Add a secret confirmation code to the converted Stay and verify public poll NEVER leaks it
+        stay.confirmation_code = 'SECRET-CABIN-999'
+        stay.save()
+
+        taste = Taste.objects.get(trip=trip, title='Belgian Waffle Works')
+        self.assertEqual(taste.status, 'IDEA')
+        self.assertIn('Great lakefront breakfast', taste.description)
+
+        # Public poll is now read-only and exposes zero TripSpace secrets
+        pub_resp = self.guest_client.get(reverse('core:public_poll', args=[ptrip.share_token]))
+        self.assertEqual(pub_resp.status_code, 200)
+        self.assertContains(pub_resp, 'This trip is official!')
+        self.assertNotContains(pub_resp, 'SECRET-CABIN-999')
+
+        # Attempting to vote on a converted poll is blocked
+        blocked_vote = self.guest_client.post(
+            reverse('core:public_poll_submit', args=[ptrip.share_token]),
+            {'display_name': 'Late Guest', f'vote_{d1.id}': 'WORKS'},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest'
+        )
+        self.assertEqual(blocked_vote.status_code, 400)
+
+    def test_organizer_only_authorization_enforced(self):
+        from core.models import PotentialTrip
+
+        ptrip = PotentialTrip.objects.create(title='Private Poll', created_by=self.organizer)
+
+        # Another user cannot manage, edit, toggle, or convert someone else's Potential Trip
+        ws_resp = self.other_client.get(reverse('core:potential_trip_workspace', args=[ptrip.id]))
+        self.assertEqual(ws_resp.status_code, 302)
+
+        edit_resp = self.other_client.post(reverse('core:edit_potential_trip', args=[ptrip.id]), {'title': 'Hacked'})
+        self.assertEqual(edit_resp.status_code, 403)
+
+        toggle_resp = self.other_client.post(
+            reverse('core:toggle_potential_trip_section', args=[ptrip.id]),
+            {'section': 'stay'}
+        )
+        self.assertEqual(toggle_resp.status_code, 403)
+
+        conv_resp = self.other_client.post(reverse('core:convert_potential_trip', args=[ptrip.id]), {'title': 'Hacked'})
+        self.assertEqual(conv_resp.status_code, 403)
+
+        del_resp = self.other_client.post(reverse('core:delete_potential_trip', args=[ptrip.id]))
+        self.assertEqual(del_resp.status_code, 403)
+        self.assertTrue(PotentialTrip.objects.filter(id=ptrip.id).exists())
+
+
+
 
 
 

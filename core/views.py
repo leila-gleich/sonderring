@@ -20,7 +20,7 @@ from django.db.models import Q
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
-from .models import Trip, Stay, Move, Taste, Play, UserProfile, TripMember, Attachment, OAuthIdentity, SecurityAuditLog, order_current_and_upcoming_trips
+from .models import Trip, Stay, Move, Taste, Play, UserProfile, TripMember, Attachment, OAuthIdentity, SecurityAuditLog, PotentialTrip, order_current_and_upcoming_trips
 
 
 def get_client_ip(request):
@@ -493,11 +493,20 @@ def dashboard_view(request):
         ).values_list('id', flat=True)
     )
 
+    potential_trips = (
+        PotentialTrip.objects
+        .filter(created_by=current_user, status__in=['POLLING', 'DATES_LOCKED'])
+        .select_related('locked_date_option', 'locked_place_option')
+        .prefetch_related('participants', 'options')
+        .order_by('-updated_at')
+    )
+
     context = {
         'current_user': current_user,
         'all_users': all_users,
         'upcoming_trips': upcoming_trips,
         'past_trips': past_trips,
+        'potential_trips': potential_trips,
         'editable_trip_ids': editable_trip_ids,
         'now_year': timezone.now().year,
     }

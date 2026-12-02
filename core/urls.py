@@ -1,5 +1,6 @@
 from django.urls import path
 from . import views
+from . import potential_views
 
 app_name = 'core'
 
@@ -67,4 +68,25 @@ urlpatterns = [
     # Interactive AJAX Endpoints
     path('items/<str:item_type>/<uuid:item_id>/toggle-status/', views.toggle_item_status_view, name='toggle_status'),
     path('items/<str:item_type>/<uuid:item_id>/reveal-code/', views.reveal_confirmation_code_view, name='reveal_code'),
+
+    # Potential Trips (Pre-Trip Polling & Consensus Module)
+    path('potential-trips/', potential_views.potential_trips_list_view, name='potential_trips_list'),
+    path('potential-trips/create/', potential_views.create_potential_trip_view, name='create_potential_trip'),
+    path('potential-trips/<uuid:ptrip_id>/', potential_views.potential_trip_workspace_view, name='potential_trip_workspace'),
+    path('potential-trips/<uuid:ptrip_id>/edit/', potential_views.edit_potential_trip_view, name='edit_potential_trip'),
+    path('potential-trips/<uuid:ptrip_id>/toggle-section/', potential_views.toggle_potential_trip_section_view, name='toggle_potential_trip_section'),
+    path('potential-trips/<uuid:ptrip_id>/options/add/', potential_views.add_poll_option_view, name='add_poll_option'),
+    path('potential-trips/<uuid:ptrip_id>/options/<uuid:option_id>/edit/', potential_views.edit_poll_option_view, name='edit_poll_option'),
+    path('potential-trips/<uuid:ptrip_id>/options/<uuid:option_id>/delete/', potential_views.delete_poll_option_view, name='delete_poll_option'),
+    path('potential-trips/<uuid:ptrip_id>/lock/', potential_views.lock_potential_trip_selection_view, name='lock_potential_trip_selection'),
+    path('potential-trips/<uuid:ptrip_id>/comments/add/', potential_views.add_organizer_comment_view, name='add_organizer_comment'),
+    path('potential-trips/<uuid:ptrip_id>/convert/', potential_views.convert_potential_trip_view, name='convert_potential_trip'),
+    path('potential-trips/<uuid:ptrip_id>/delete/', potential_views.delete_potential_trip_view, name='delete_potential_trip'),
+
+    # Public Non-User Poll Portal
+    path('plan/<str:share_token>/', potential_views.public_poll_view, name='public_poll'),
+    path('plan/<str:share_token>/vote/', potential_views.public_poll_submit_view, name='public_poll_submit'),
+    path('plan/<str:share_token>/comment/', potential_views.public_poll_comment_view, name='public_poll_comment'),
+    path('plan/<str:share_token>/suggest/', potential_views.public_poll_suggest_option_view, name='public_poll_suggest_option'),
+    path('plan/<str:share_token>/switch-guest/', potential_views.public_poll_switch_guest_view, name='public_poll_switch_guest'),
 ]
