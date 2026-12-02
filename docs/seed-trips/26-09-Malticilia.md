@@ -28,7 +28,7 @@
   * **Confidence**: Date: `CONFIRMED` · Time: `CONFIRMED`
   * **Attribution**: Added by `@leila` · Last edited by `@leila`
 * **Bus Catania to Taormina**
-  * **Mode**: Planes
+  * **Mode**: Bus
   * **Trip Stage**: `START_END` (Trip Start/End)
   * **Direction**: `ARRIVING`
   * **Origin Address**: CTA
@@ -101,13 +101,6 @@
   * **Confirmation Code**: `51164609` (Encrypted AES-256)
   * **Notes**: Central Taormina hotel base
   * **Attribution**: Added by `@leila` · Last edited by `@leila`
-* **Archinue**
-  * **Place Type**: Hotel
-  * **Address**: Corso Umberto I 143, 96100 Siracusa SR, Italy
-  * **Dates**: Sep 10, 2026, 03:00 PM – Sep 13, 2026, 11:00 AM
-  * **Confirmation Code**: `23996993` (Encrypted AES-256)
-  * **Notes**: Syracuse / Ortigia base
-  * **Attribution**: Added by `@leila` · Last edited by `@leila`
 * **Valletta Grand Harbour Suites**
   * **Place Type**: Hotel
   * **Address**: 14 St. Barbara Bastion, Valletta VLT 1961, Malta
@@ -117,6 +110,13 @@
   * **Attribution**: Added by `@leila` · Last edited by `@leila`
 
 ### Potential
+* **Archinue**
+  * **Place Type**: Hotel
+  * **Address**: Corso Umberto I 143, 96100 Siracusa SR, Italy
+  * **Dates**: Sep 10, 2026, 03:00 PM – Sep 13, 2026, 11:00 AM
+  * **Confirmation Code**: `23996993` (Encrypted AES-256)
+  * **Notes**: Syracuse / Ortigia base
+  * **Attribution**: Added by `@leila` · Last edited by `@leila`
 * **Villa Bellini Taormina**
   * **Place Type**: Hotel
   * **Address**: Via Teatro Greco 12, 98039 Taormina ME, Italy

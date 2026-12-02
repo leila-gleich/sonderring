@@ -38,6 +38,8 @@
 - [Epic 7: Play Dimension Items (US-PLAY)](#epic-7-play-dimension-items)
 - [Epic 8: Security, Field Encryption & Document Vault (US-SEC)](#epic-8-security-field-encryption--document-vault)
 - [Epic 9: Bidirectional Markdown Synchronization (US-SYNC)](#epic-9-bidirectional-markdown-synchronization)
+- [Epic 10: Trip Incubation & Alignment Consensus (US-INC)](#epic-10-trip-incubation--alignment-consensus)
+- [Epic 11: Trip Action Items & Workspace To-Dos (US-OPS)](#epic-11-trip-action-items--workspace-to-dos)
 
 ---
 
@@ -313,6 +315,46 @@
 
 ---
 
+## Epic 10: Trip Incubation & Alignment Consensus
+
+### US-INC-01: Lean Trip Incubator & Customizable Poll Builder
+**As a** trip organizer,  
+**I want to** create a trip without locked dates or locations and configure a lean consensus poll using checkbox toggles,  
+**So that** my group can align on dates, travel radius, and destination without filling out an overburdened survey.
+
+#### Acceptance Criteria
+- **AC-INC-01.1**: Trip spaces support open-ended incubation with `time_granularity = 'IDEA'` and uncommitted location (`TBD`).
+- **AC-INC-01.2**: The organizer can configure poll questions using an Airbnb-style filter builder, selecting only the necessary modules (Availability Grid, Travel Radius, Duration Flexibility, and optional Amenities/Budget).
+- **AC-INC-01.3**: The poll generates a unique public token URL allowing invitees to submit availability without requiring an account.
+- **AC-INC-01.4**: Availability choices strictly follow the 3-state standard: `That could work`, `Depends`, and `100% Cannot`.
+
+### US-INC-02: Consensus Dashboard & Convert to Trip
+**As a** trip organizer,  
+**I want to** view a real-time availability heatmap and click a single button to lock in the winning date and location,  
+**So that** the group transitions seamlessly from brainstorming to an active, structured TripSpace.
+
+#### Acceptance Criteria
+- **AC-INC-02.1**: The TripSpace dashboard displays an aggregated availability heatmap identifying the highest consensus date window.
+- **AC-INC-02.2**: Clicking "Apply to TripSpace" locks in the winning dates as `start_date` and `end_date`, sets `time_granularity = 'EXACT_RANGE'`, and updates `location`.
+- **AC-INC-02.3**: Any agreed Stay amenities are automatically seeded into the Stay dimension filter criteria.
+
+---
+
+## Epic 11: Trip Action Items & Workspace To-Dos
+
+### US-OPS-01: Trip-Level Action Items Management
+**As a** trip planner,  
+**I want to** create and track to-do items belonging directly to the trip workspace,  
+**So that** I can track pre-trip logistics (passports, insurance, packing) and booking tasks without creating a cluttering "General" menu item.
+
+#### Acceptance Criteria
+- **AC-OPS-01.1**: The `action_items` table is owned directly by `Trip` and optionally links to a single `Move`, `Stay`, `Taste`, or `Play` item.
+- **AC-OPS-01.2**: If all item foreign keys are null, the task displays as a Trip Preparation task in the Workspace Operations drawer.
+- **AC-OPS-01.3**: The navigation menu retains only the 4 canonical dimensions (`Move`, `Stay`, `Taste`, `Play`) with no "General" menu item.
+- **AC-OPS-01.4**: Dimension item cards display in-context task badges (e.g. `[☑ 1/2 To-Dos]`) linking directly to their assigned action items.
+
+---
+
 ## 📊 Traceability Matrix
 
 | Epic / Story ID | Dimension | Scope | Reference Document Section | Primary Template / Code Location |
@@ -331,3 +373,6 @@
 | **US-SEC-02** | All | Vault | `CYBERSECURITY.md` § 4, `DATA_MODEL.md` § 2.8 | `core/views.py`, `media/vault/` |
 | **US-SYNC-01**| All | Data / Tooling| `MARKDOWN_SYNC_SPEC.md` § 2-4, `seed-trips/README.md` | `core/fixture_sync.py`, `core/signals.py` |
 | **US-SYNC-02**| All | Data / Fixture| `AGENTS.md` § 6, `docs/MARKDOWN_SYNC_SPEC.md` | `core/fixture_sync.py`, `core/management/commands/seed_data.py`, `core/seed_initial.py` |
+| **US-INC-01** | Global | Incubator | `desired-features.md` § 1, `PRD.md` | `core/models.py`, `templates/consensus_poll.html` |
+| **US-INC-02** | Global | Incubator | `desired-features.md` § 1.4-1.5 | `core/views.py`, `templates/trip_workspace.html` |
+| **US-OPS-01** | Global | Operations | `desired-features.md` § 2, `DATA_MODEL.md` | `core/models.py`, `templates/trip_workspace.html` |
