@@ -3032,11 +3032,18 @@ class PotentialTripModuleTests(TestCase):
             'additional_notes': 'Looking for a cabin with a hot tub and easy parking',
             'enable_dates': 'on',
             'enable_places': 'on',
-            'enable_constraints': 'on',
+            'enable_flexibility': 'on',
+            'enable_transport_time': 'on',
+            'transport_time_mode': 'STANDARD',
             'allow_guest_options': 'on',
             'show_voter_names': 'on',
-            'initial_dates': '12/18 - 12/20\n1/15 - 1/18 (MLK Weekend)',
-            'initial_places': 'Lake Arrowhead (1.5-2.5 hrs)\nPaso Robles (4-5 hrs)',
+            'date_start': ['2026-12-18', '2027-01-15'],
+            'date_end': ['2026-12-20', '2027-01-18'],
+            'date_title': ['', 'MLK Weekend'],
+            'flex_start': ['Thu', 'Fri'],
+            'flex_end': ['Mon', 'Sun'],
+            'place_title': ['Lake Arrowhead', 'Paso Robles'],
+            'place_subtitle': ['1.5-2.5 hrs', '4-5 hrs'],
         }, follow=True)
         self.assertEqual(resp.status_code, 200)
 
@@ -3046,17 +3053,189 @@ class PotentialTripModuleTests(TestCase):
         self.assertEqual(ptrip.additional_notes, 'Looking for a cabin with a hot tub and easy parking')
         self.assertTrue(ptrip.enable_dates)
         self.assertTrue(ptrip.enable_places)
-        self.assertTrue(ptrip.enable_constraints)
+        self.assertTrue(ptrip.enable_flexibility)
+        self.assertEqual(len(ptrip.flexibility_options), 2)
+        self.assertTrue(ptrip.enable_transport_time)
+        self.assertEqual(ptrip.transport_time_mode, 'STANDARD')
+        self.assertEqual(ptrip.transport_time_options, ['1–2 hrs', '2–3 hrs', '3–4 hrs', '4+ hrs'])
         self.assertFalse(ptrip.enable_stay)
         self.assertTrue(bool(ptrip.share_token))
 
-        self.assertEqual(PollOption.objects.filter(potential_trip=ptrip, section='DATE').count(), 2)
-        self.assertEqual(PollOption.objects.filter(potential_trip=ptrip, section='PLACE').count(), 2)
+        date_opts = list(PollOption.objects.filter(potential_trip=ptrip, section='DATE').order_by('start_date'))
+        self.assertEqual(len(date_opts), 2)
+        self.assertEqual(date_opts[0].title, 'Dec 18 – 20, 2026')
+        self.assertEqual(date_opts[1].title, 'Jan 15 – 18, 2027')
+        place_opts = list(PollOption.objects.filter(potential_trip=ptrip, section='PLACE').order_by('created_at'))
+        self.assertEqual(len(place_opts), 2)
+        self.assertIsNone(place_opts[0].subtitle)
 
         content = resp.content.decode('utf-8')
         self.assertIn('$250 / night', content)
         self.assertIn('$750 total', content)
         self.assertIn('Looking for a cabin with a hot tub and easy parking', content)
+        # Ensure Create Poll UI doesn't expose raw widget jargon or date title / location notes inputs
+        self.assertNotIn('Radio grid', content)
+        self.assertNotIn('name="date_title"', content)
+        self.assertNotIn('name="place_subtitle"', content)
+
+    def test_mountain_weekend_poll_creation_validation_and_custom_transport_slider(self):
+        from core.models import PotentialTrip, PollOption
+
+        # 1. Flexibility enabled with fewer than 2 options is rejected
+        resp_flex_err = self.org_client.post(reverse('core:create_potential_trip'), {
+            'title': 'Too Few Flex Poll',
+            'enable_flexibility': 'on',
+            'flex_start': ['Fri'],
+            'flex_end': ['Sun'],
+        }, follow=True)
+        self.assertContains(resp_flex_err, 'at least 2 flexibility options')
+        self.assertFalse(PotentialTrip.objects.filter(title='Too Few Flex Poll').exists())
+
+        # 2. Date option with missing end date is rejected (date range required)
+        resp_date_err = self.org_client.post(reverse('core:create_potential_trip'), {
+            'title': 'Incomplete Date Poll',
+            'enable_dates': 'on',
+            'date_start': ['2027-02-05'],
+            'date_end': [''],
+            'date_title': ['Feb Weekend'],
+        }, follow=True)
+        self.assertContains(resp_date_err, 'both a start date and an end date')
+        self.assertFalse(PotentialTrip.objects.filter(title='Incomplete Date Poll').exists())
+
+        # 3. Custom transport time enabled with 0 options is rejected
+        resp_tt_err = self.org_client.post(reverse('core:create_potential_trip'), {
+            'title': 'Empty Custom Transport Poll',
+            'enable_transport_time': 'on',
+            'transport_time_mode': 'CUSTOM',
+        }, follow=True)
+        self.assertContains(resp_tt_err, 'at least one custom max transport time option')
+        self.assertFalse(PotentialTrip.objects.filter(title='Empty Custom Transport Poll').exists())
+
+        # 4. Valid poll with custom 30-min slider transport options and 2+ flexibility options
+        resp_ok = self.org_client.post(reverse('core:create_potential_trip'), {
+            'title': 'Coastal Retreat',
+            'enable_dates': 'on',
+            'enable_places': 'on',
+            'enable_flexibility': 'on',
+            'flex_start': ['Thu', 'Fri', 'Wed'],
+            'flex_end': ['Mon', 'Sun', 'Sun'],
+            'enable_transport_time': 'on',
+            'transport_time_mode': 'CUSTOM',
+            'custom_transport_options': ['Up to 1.5 hrs', '1.5–2.5 hrs', '3.5+ hrs'],
+            'date_start': ['2027-03-12'],
+            'date_end': ['2027-03-14'],
+            'date_title': [''],
+            'place_title': ['Ojai', 'Big Sur'],
+            'allow_guest_options': 'on',
+            'show_voter_names': 'on',
+        }, follow=True)
+        self.assertEqual(resp_ok.status_code, 200)
+        ptrip = PotentialTrip.objects.get(title='Coastal Retreat')
+        self.assertEqual(ptrip.transport_time_mode, 'CUSTOM')
+        self.assertEqual(ptrip.transport_time_options, ['Up to 1.5 hrs', '1.5–2.5 hrs', '3.5+ hrs'])
+        self.assertEqual([f['label'] for f in ptrip.flexibility_options], ['Thu – Mon', 'Fri – Sun', 'Wed – Sun'])
+
+        # 5. Adding a DATE option ignores extra non-date fields and requires start & end dates
+        resp_add_bad = self.org_client.post(reverse('core:add_poll_option', args=[ptrip.id]), {
+            'section': 'DATE',
+            'title': 'No Dates',
+        }, follow=True)
+        self.assertContains(resp_add_bad, 'Both start date and end date are required')
+
+        self.org_client.post(reverse('core:add_poll_option', args=[ptrip.id]), {
+            'section': 'DATE',
+            'start_date': '2027-03-19',
+            'end_date': '2027-03-21',
+            'title': 'Ignored Title',
+            'subtitle': 'Should be ignored',
+            'cost_per_night': '200.00',
+        }, follow=True)
+        d_opt = PollOption.objects.get(potential_trip=ptrip, title='Mar 19 – 21, 2027')
+        self.assertIsNone(d_opt.subtitle)
+        self.assertIsNone(d_opt.cost_per_night)
+
+    def test_mountain_weekend_public_poll_compact_grids_optional_name_no_email(self):
+        from core.models import PotentialTrip, PollOption, PollParticipant, PollVote
+
+        ptrip = PotentialTrip.objects.create(
+            title='Mountain Weekend',
+            description='Length obviously subject to availability.',
+            created_by=self.organizer,
+            enable_dates=True,
+            enable_places=True,
+            enable_flexibility=True,
+            flexibility_options=[
+                {'start': 'Thu', 'end': 'Mon', 'label': 'Thu – Mon'},
+                {'start': 'Fri', 'end': 'Sun', 'label': 'Fri – Sun'},
+            ],
+            enable_transport_time=True,
+            transport_time_mode='STANDARD',
+            transport_time_options=['1–2 hrs', '2–3 hrs', '3–4 hrs', '4+ hrs'],
+            allow_guest_options=True,
+            show_voter_names=True,
+        )
+        d1 = PollOption.objects.create(
+            potential_trip=ptrip, section='DATE', title='Dec 18 – 20, 2026',
+            start_date='2026-12-18', end_date='2026-12-20'
+        )
+        d2 = PollOption.objects.create(
+            potential_trip=ptrip, section='DATE', title='MLK Weekend',
+            start_date='2027-01-15', end_date='2027-01-18'
+        )
+        p1 = PollOption.objects.create(
+            potential_trip=ptrip, section='PLACE', title='Lake Arrowhead', subtitle='1.5-2.5 hrs'
+        )
+
+        # GET poll page: optional name, NO email input, radio grid for availability, dropdown checkbox for flexibility, checkbox grid for locations
+        public_url = reverse('core:public_poll', args=[ptrip.share_token])
+        get_resp = self.guest_client.get(public_url)
+        self.assertEqual(get_resp.status_code, 200)
+        html = get_resp.content.decode('utf-8')
+        self.assertNotIn('type="email"', html)
+        self.assertNotIn('name="email"', html)
+        self.assertIn('That could work', html)
+        self.assertIn('100% Cannot', html)
+        self.assertIn('Yes please!', html)
+        self.assertIn('Definitely interested', html)
+        self.assertIn('Definitely no', html)
+        self.assertIn('poll-checkbox-dropdown', html)
+        self.assertIn('name="flexibility_choices"', html)
+
+        # POST missing one required availability date row -> rejected
+        submit_url = reverse('core:public_poll_submit', args=[ptrip.share_token])
+        bad_resp = self.guest_client.post(submit_url, {
+            f'vote_{d1.id}': 'WORKS',
+            # d2 omitted!
+        }, follow=True)
+        self.assertContains(bad_resp, 'select your availability for every date row')
+        self.assertEqual(PollParticipant.objects.filter(potential_trip=ptrip).count(), 0)
+
+        # POST with NO name (optional), all date rows answered, NO locations checked (optional), multiple flexibility checkboxes checked
+        anon_resp = self.guest_client.post(submit_url, {
+            'display_name': '',
+            'places_grid_present': '1',
+            f'vote_{d1.id}': 'WORKS',
+            f'vote_{d2.id}': 'MAYBE',
+            'flexibility_choices': ['Thu – Mon', 'Fri – Sun'],
+            'travel_time_tolerance': '2–3 hrs',
+        }, follow=True)
+        self.assertEqual(anon_resp.status_code, 200)
+        anon_part = PollParticipant.objects.get(potential_trip=ptrip)
+        self.assertEqual(anon_part.display_name, 'Anonymous')
+        self.assertEqual(anon_part.flexibility_selections, ['Thu – Mon', 'Fri – Sun'])
+        self.assertEqual(anon_part.travel_time_tolerance, '2–3 hrs')
+        self.assertEqual(PollVote.objects.filter(option=p1, participant=anon_part).count(), 0)
+
+        # Multi-checkbox voting on Locations (checking both LOVE and INTERESTED on same location row)
+        multi_resp = self.guest_client.post(submit_url, {
+            'places_grid_present': '1',
+            f'vote_{d1.id}': 'WORKS',
+            f'vote_{d2.id}': 'WORKS',
+            f'vote_{p1.id}': ['LOVE', 'INTERESTED'],
+        }, follow=True)
+        self.assertEqual(multi_resp.status_code, 200)
+        place_vals = set(PollVote.objects.filter(option=p1, participant=anon_part).values_list('value', flat=True))
+        self.assertEqual(place_vals, {'LOVE', 'INTERESTED'})
 
     def test_toggle_dimensions_and_option_crud_with_costs_and_notes(self):
         from core.models import PotentialTrip, PollOption
@@ -3360,6 +3539,369 @@ class PotentialTripModuleTests(TestCase):
         del_resp = self.other_client.post(reverse('core:delete_potential_trip', args=[ptrip.id]))
         self.assertEqual(del_resp.status_code, 403)
         self.assertTrue(PotentialTrip.objects.filter(id=ptrip.id).exists())
+
+    def test_create_potential_trip_without_poll_and_empty_ideas_state(self):
+        from core.models import PotentialTrip, TripPoll
+
+        # 1. Create with ONLY a name (no poll created)
+        resp = self.org_client.post(reverse('core:create_potential_trip'), {
+            'title': 'Big Sur Weekend',
+        }, follow=True)
+        self.assertEqual(resp.status_code, 200)
+        ptrip = PotentialTrip.objects.get(title='Big Sur Weekend', created_by=self.organizer)
+        self.assertEqual(TripPoll.objects.filter(potential_trip=ptrip).count(), 0)
+        self.assertFalse(ptrip.location)
+        self.assertIsNone(ptrip.start_date)
+        self.assertIsNone(ptrip.end_date)
+
+        # Workspace with zero ideas shows ONLY the "Add ideas" dropdown button (no dimension sections or tabs)
+        html = resp.content.decode('utf-8')
+        self.assertIn('Add ideas', html)
+        self.assertIn('id="addIdeasDropdownWrapper"', html)
+        self.assertNotIn('id="section-stay"', html)
+        self.assertNotIn('id="section-move"', html)
+        self.assertNotIn('id="section-taste"', html)
+        self.assertNotIn('id="section-play"', html)
+        # Create Poll modal must NOT have generic Move/Stay/Taste/Play toggles
+        self.assertNotIn('name="enable_stay"', html)
+        self.assertNotIn('name="enable_move"', html)
+        self.assertNotIn('name="enable_taste"', html)
+        self.assertNotIn('name="enable_play"', html)
+
+        # 2. Create with name + optional date, place, and description
+        resp2 = self.org_client.post(reverse('core:create_potential_trip'), {
+            'title': 'Tahoe Ski Trip',
+            'start_date': '2027-02-12',
+            'end_date': '2027-02-15',
+            'location': 'North Lake Tahoe, CA',
+            'description': 'Ski cabin weekend with friends',
+        }, follow=True)
+        self.assertEqual(resp2.status_code, 200)
+        ptrip2 = PotentialTrip.objects.get(title='Tahoe Ski Trip', created_by=self.organizer)
+        self.assertEqual(ptrip2.location, 'North Lake Tahoe, CA')
+        self.assertEqual(str(ptrip2.start_date), '2027-02-12')
+        self.assertEqual(str(ptrip2.end_date), '2027-02-15')
+        self.assertEqual(ptrip2.description, 'Ski cabin weekend with friends')
+        self.assertContains(resp2, 'North Lake Tahoe, CA')
+        self.assertContains(resp2, 'Feb 12')
+
+    def test_add_stay_ideas_and_create_specific_poll_selecting_ideas(self):
+        from core.models import PotentialTrip, PollOption, TripPoll, PollVote, PollParticipant
+
+        ptrip = PotentialTrip.objects.create(
+            title='Lake Arrowhead Retreat',
+            location='Lake Arrowhead, CA',
+            created_by=self.organizer,
+            enable_dates=False,
+            enable_places=False,
+        )
+
+        # Add two Stay ideas (with Airbnb links & details) and one Taste idea
+        self.org_client.post(reverse('core:add_poll_option', args=[ptrip.id]), {
+            'section': 'STAY',
+            'title': 'Modern A-Frame Cabin',
+            'link': 'https://www.airbnb.com/rooms/111111',
+            'cost_per_night': '340.00',
+            'total_cost': '1020.00',
+            'additional_notes': 'Hot tub + fireplace, sleeps 8',
+        }, follow=True)
+        self.org_client.post(reverse('core:add_poll_option', args=[ptrip.id]), {
+            'section': 'STAY',
+            'title': 'Lakefront Cedar Lodge',
+            'link': 'https://www.airbnb.com/rooms/222222',
+            'cost_per_night': '410.00',
+            'total_cost': '1230.00',
+            'additional_notes': 'Private dock + game room',
+        }, follow=True)
+        self.org_client.post(reverse('core:add_poll_option', args=[ptrip.id]), {
+            'section': 'TASTE',
+            'title': 'Belgian Waffle Works',
+            'additional_notes': 'Sunday brunch spot',
+        }, follow=True)
+
+        stay1 = PollOption.objects.get(potential_trip=ptrip, title='Modern A-Frame Cabin')
+        stay2 = PollOption.objects.get(potential_trip=ptrip, title='Lakefront Cedar Lodge')
+        taste1 = PollOption.objects.get(potential_trip=ptrip, title='Belgian Waffle Works')
+
+        # Workspace shows Stay and Taste vertically (no Move/Play sections) and lists ideas in Create Poll modal
+        ws_resp = self.org_client.get(reverse('core:potential_trip_workspace', args=[ptrip.id]))
+        ws_html = ws_resp.content.decode('utf-8')
+        self.assertIn('id="section-stay"', ws_html)
+        self.assertIn('id="section-taste"', ws_html)
+        self.assertNotIn('id="section-move"', ws_html)
+        self.assertNotIn('id="section-play"', ws_html)
+        self.assertIn('name="selected_option_ids"', ws_html)
+        self.assertIn('https://www.airbnb.com/rooms/111111', ws_html)
+
+        # Create a specific poll including ONLY the two Stay ideas
+        create_poll_resp = self.org_client.post(
+            reverse('core:create_trip_poll', args=[ptrip.id]),
+            {
+                'title': 'Pick Our Cabin',
+                'description': 'Upvote your favorite Airbnb!',
+                'selected_option_ids': [str(stay1.id), str(stay2.id)],
+                'allow_guest_options': 'on',
+                'show_voter_names': 'on',
+            },
+            follow=True
+        )
+        self.assertEqual(create_poll_resp.status_code, 200)
+        poll = TripPoll.objects.get(potential_trip=ptrip, title='Pick Our Cabin')
+        self.assertEqual(set(poll.selected_options.values_list('id', flat=True)), {stay1.id, stay2.id})
+        self.assertFalse(poll.enable_dates)
+        self.assertFalse(poll.enable_places)
+
+        # Public poll link shows ONLY the two selected Stays (with Airbnb links) and NOT the unselected Taste idea
+        pub_resp = self.guest_client.get(reverse('core:public_poll', args=[poll.share_token]))
+        self.assertEqual(pub_resp.status_code, 200)
+        pub_html = pub_resp.content.decode('utf-8')
+        self.assertIn('Pick Our Cabin', pub_html)
+        self.assertIn('Modern A-Frame Cabin', pub_html)
+        self.assertIn('https://www.airbnb.com/rooms/111111', pub_html)
+        self.assertIn('Lakefront Cedar Lodge', pub_html)
+        self.assertNotIn('Belgian Waffle Works', pub_html)
+        self.assertNotIn('type="email"', pub_html)
+
+        # Guest upvotes stay1 and downvotes stay2 without signing up
+        vote_resp = self.guest_client.post(
+            reverse('core:public_poll_submit', args=[poll.share_token]),
+            {
+                'display_name': 'Alex',
+                f'vote_{stay1.id}': 'UP',
+                f'vote_{stay2.id}': 'DOWN',
+            },
+            follow=True
+        )
+        self.assertEqual(vote_resp.status_code, 200)
+        part = PollParticipant.objects.get(poll=poll, display_name='Alex')
+        self.assertEqual(PollVote.objects.get(option=stay1, participant=part).value, 'UP')
+        self.assertEqual(PollVote.objects.get(option=stay2, participant=part).value, 'DOWN')
+
+        # Votes roll up on the Potential Trip workspace
+        ws_after = self.org_client.get(reverse('core:potential_trip_workspace', args=[ptrip.id]))
+        self.assertContains(ws_after, 'Pick Our Cabin')
+        self.assertContains(ws_after, '1 response')
+
+        # Organizer toggles poll closed, then deletes it; non-organizer gets 403
+        self.assertEqual(
+            self.other_client.post(reverse('core:toggle_trip_poll_status', args=[ptrip.id, poll.id])).status_code,
+            403
+        )
+        self.assertEqual(
+            self.other_client.post(reverse('core:delete_trip_poll', args=[ptrip.id, poll.id])).status_code,
+            403
+        )
+        self.org_client.post(reverse('core:toggle_trip_poll_status', args=[ptrip.id, poll.id]), follow=True)
+        poll.refresh_from_db()
+        self.assertFalse(poll.is_active)
+
+        self.org_client.post(reverse('core:delete_trip_poll', args=[ptrip.id, poll.id]), follow=True)
+        self.assertFalse(TripPoll.objects.filter(id=poll.id).exists())
+        # Deleting the poll preserves the trip's Stay ideas!
+        self.assertTrue(PollOption.objects.filter(id=stay1.id).exists())
+
+    def test_multiple_specific_polls_under_one_potential_trip(self):
+        from core.models import PotentialTrip, TripPoll, PollParticipant
+
+        ptrip = PotentialTrip.objects.create(
+            title='Summer Getaway',
+            created_by=self.organizer,
+            enable_dates=False,
+            enable_places=False,
+        )
+
+        # Create Poll 1: Dates + Flexibility + Standard Transport Time + Locations
+        self.org_client.post(reverse('core:create_trip_poll', args=[ptrip.id]), {
+            'title': 'Dates & Destinations',
+            'enable_dates': 'on',
+            'date_start': ['2027-07-09', '2027-07-16'],
+            'date_end': ['2027-07-11', '2027-07-18'],
+            'enable_flexibility': 'on',
+            'flex_start': ['Thu', 'Fri'],
+            'flex_end': ['Mon', 'Sun'],
+            'enable_transport_time': 'on',
+            'transport_time_mode': 'STANDARD',
+            'enable_places': 'on',
+            'place_title': ['Big Bear', 'Idyllwild'],
+        }, follow=True)
+
+        # Create Poll 2: Custom Transport Time only
+        self.org_client.post(reverse('core:create_trip_poll', args=[ptrip.id]), {
+            'title': 'Drive Tolerance Check',
+            'enable_transport_time': 'on',
+            'transport_time_mode': 'CUSTOM',
+            'custom_transport_options': ['Up to 1.5 hrs', '2–3.5 hrs'],
+        }, follow=True)
+
+        self.assertEqual(TripPoll.objects.filter(potential_trip=ptrip).count(), 2)
+        poll1 = TripPoll.objects.get(potential_trip=ptrip, title='Dates & Destinations')
+        poll2 = TripPoll.objects.get(potential_trip=ptrip, title='Drive Tolerance Check')
+        self.assertNotEqual(poll1.share_token, poll2.share_token)
+        self.assertEqual(poll1.poll_options.filter(section='DATE').count(), 2)
+        self.assertEqual(poll1.poll_options.filter(section='PLACE').count(), 2)
+        self.assertEqual(poll2.transport_time_options, ['Up to 1.5 hrs', '2–3.5 hrs'])
+
+        # Guest responds to poll2 independently
+        r2 = self.guest_client.post(
+            reverse('core:public_poll_submit', args=[poll2.share_token]),
+            {'travel_time_tolerance': 'Up to 1.5 hrs'},
+            follow=True
+        )
+        self.assertEqual(r2.status_code, 200)
+        self.assertEqual(PollParticipant.objects.filter(poll=poll2).count(), 1)
+        self.assertEqual(PollParticipant.objects.filter(poll=poll1).count(), 0)
+
+    def test_trip_poll_full_crud_preserves_votes_and_enforces_auth(self):
+        from core.models import PotentialTrip, PollOption, TripPoll, PollVote, PollParticipant
+
+        ptrip = PotentialTrip.objects.create(
+            title='Fall Cabin Trip',
+            created_by=self.organizer,
+            enable_dates=False,
+            enable_places=False,
+        )
+        stay1 = PollOption.objects.create(
+            potential_trip=ptrip, section='STAY', title='Pine Loft',
+            link='https://airbnb.com/rooms/1', added_by_user=self.organizer
+        )
+        stay2 = PollOption.objects.create(
+            potential_trip=ptrip, section='STAY', title='Cedar Creek House',
+            link='https://airbnb.com/rooms/2', added_by_user=self.organizer
+        )
+
+        # CREATE
+        self.org_client.post(reverse('core:create_trip_poll', args=[ptrip.id]), {
+            'title': 'Initial Poll',
+            'description': 'First draft',
+            'enable_dates': 'on',
+            'date_start': ['2027-10-08'],
+            'date_end': ['2027-10-10'],
+            'enable_places': 'on',
+            'place_title': ['Big Bear'],
+            'selected_option_ids': [str(stay1.id)],
+            'allow_guest_options': 'on',
+            'show_voter_names': 'on',
+        }, follow=True)
+        poll = TripPoll.objects.get(potential_trip=ptrip, title='Initial Poll')
+        d1 = poll.poll_options.get(section='DATE')
+        p1 = poll.poll_options.get(section='PLACE')
+
+        # Guest votes on d1 and stay1
+        self.guest_client.post(reverse('core:public_poll_submit', args=[poll.share_token]), {
+            'display_name': 'Jamie',
+            f'vote_{d1.id}': 'WORKS',
+            f'vote_{stay1.id}': 'UP',
+        }, follow=True)
+        guest = PollParticipant.objects.get(poll=poll, display_name='Jamie')
+        self.assertEqual(PollVote.objects.get(option=d1, participant=guest).value, 'WORKS')
+
+        # READ workspace includes Edit button and edit JSON payload
+        ws_resp = self.org_client.get(reverse('core:potential_trip_workspace', args=[ptrip.id]))
+        ws_html = ws_resp.content.decode('utf-8')
+        self.assertIn(f'poll-edit-data-{poll.id}', ws_html)
+        self.assertIn('id="editPollModal"', ws_html)
+
+        # Authorization check: non-organizer cannot edit poll
+        self.assertEqual(
+            self.other_client.post(reverse('core:edit_trip_poll', args=[ptrip.id, poll.id]), {'title': 'Hacked'}).status_code,
+            403
+        )
+
+        # UPDATE: update d1 in-place (preserving vote), add d2, replace p1 with new location, add Flexibility & Custom Transport, include stay2
+        edit_resp = self.org_client.post(reverse('core:edit_trip_poll', args=[ptrip.id, poll.id]), {
+            'title': 'Updated Cabin Poll',
+            'description': 'Final options',
+            'enable_dates': 'on',
+            'date_opt_id': [str(d1.id), ''],
+            'date_start': ['2027-10-09', '2027-10-15'],
+            'date_end': ['2027-10-11', '2027-10-17'],
+            'enable_flexibility': 'on',
+            'flex_start': ['Thu', 'Fri'],
+            'flex_end': ['Sun', 'Mon'],
+            'enable_transport_time': 'on',
+            'transport_time_mode': 'CUSTOM',
+            'custom_transport_options': ['Up to 2 hrs', '2–3.5 hrs'],
+            'enable_places': 'on',
+            'place_opt_id': [''],
+            'place_title': ['Idyllwild'],
+            'selected_option_ids': [str(stay1.id), str(stay2.id)],
+            'allow_guest_options': 'on',
+            # show_voter_names unchecked
+        }, follow=True)
+        self.assertEqual(edit_resp.status_code, 200)
+
+        poll.refresh_from_db()
+        self.assertEqual(poll.title, 'Updated Cabin Poll')
+        self.assertEqual(poll.description, 'Final options')
+        self.assertTrue(poll.enable_flexibility)
+        self.assertEqual(len(poll.flexibility_options), 2)
+        self.assertTrue(poll.enable_transport_time)
+        self.assertEqual(poll.transport_time_mode, 'CUSTOM')
+        self.assertEqual(poll.transport_time_options, ['Up to 2 hrs', '2–3.5 hrs'])
+        self.assertFalse(poll.show_voter_names)
+        self.assertEqual(set(poll.selected_options.values_list('id', flat=True)), {stay1.id, stay2.id})
+
+        # Existing d1 updated in place with guest's vote preserved; d2 added; p1 removed and replaced by Idyllwild
+        d1.refresh_from_db()
+        self.assertEqual(str(d1.start_date), '2027-10-09')
+        self.assertEqual(PollVote.objects.get(option=d1, participant=guest).value, 'WORKS')
+        self.assertEqual(poll.poll_options.filter(section='DATE').count(), 2)
+        self.assertFalse(PollOption.objects.filter(id=p1.id).exists())
+        self.assertTrue(poll.poll_options.filter(section='PLACE', title='Idyllwild').exists())
+
+        # DELETE
+        del_resp = self.org_client.post(reverse('core:delete_trip_poll', args=[ptrip.id, poll.id]), follow=True)
+        self.assertEqual(del_resp.status_code, 200)
+        self.assertFalse(TripPoll.objects.filter(id=poll.id).exists())
+        # Shared ideas preserved
+        self.assertTrue(PollOption.objects.filter(id=stay1.id).exists())
+        self.assertTrue(PollOption.objects.filter(id=stay2.id).exists())
+
+    def test_legacy_inline_poll_edit_and_delete(self):
+        from core.models import PotentialTrip, PollOption
+
+        ptrip = PotentialTrip.objects.create(
+            title='Legacy Poll Trip',
+            created_by=self.organizer,
+            enable_dates=True,
+            enable_places=True,
+        )
+        d1 = PollOption.objects.create(
+            potential_trip=ptrip, section='DATE', title='May 1 – 3, 2027',
+            start_date='2027-05-01', end_date='2027-05-03'
+        )
+        stay1 = PollOption.objects.create(
+            potential_trip=ptrip, section='STAY', title='Saved Villa',
+            added_by_user=self.organizer
+        )
+
+        # Non-organizer gets 403
+        self.assertEqual(self.other_client.post(reverse('core:edit_legacy_poll', args=[ptrip.id]), {}).status_code, 403)
+        self.assertEqual(self.other_client.post(reverse('core:delete_legacy_poll', args=[ptrip.id]), {}).status_code, 403)
+
+        # Edit legacy poll
+        self.org_client.post(reverse('core:edit_legacy_poll', args=[ptrip.id]), {
+            'enable_dates': 'on',
+            'date_opt_id': [str(d1.id)],
+            'date_start': ['2027-05-07'],
+            'date_end': ['2027-05-09'],
+            'enable_places': 'on',
+            'place_opt_id': [''],
+            'place_title': ['Sedona'],
+            'allow_guest_options': 'on',
+            'show_voter_names': 'on',
+        }, follow=True)
+        d1.refresh_from_db()
+        self.assertEqual(str(d1.start_date), '2027-05-07')
+        self.assertTrue(PollOption.objects.filter(potential_trip=ptrip, poll__isnull=True, section='PLACE', title='Sedona').exists())
+
+        # Delete legacy poll — keeps PotentialTrip and Stay idea intact
+        self.org_client.post(reverse('core:delete_legacy_poll', args=[ptrip.id]), follow=True)
+        ptrip.refresh_from_db()
+        self.assertFalse(ptrip.enable_dates)
+        self.assertFalse(ptrip.enable_places)
+        self.assertEqual(ptrip.options.filter(poll__isnull=True, section__in=['DATE', 'PLACE']).count(), 0)
+        self.assertTrue(PollOption.objects.filter(id=stay1.id).exists())
 
 
 

@@ -1,106 +1,102 @@
 {% extends 'base.html' %}
 
-{% block title %}{{ ptrip.title }} — Trip Poll | Sonderring{% endblock %}
+{% block title %}{{ poll_obj.title }} — Trip Poll | Sonderring{% endblock %}
 
 {% block content %}
-<div class="public-poll-wrapper">
+<div class="poll-form-shell">
     <!-- ==========================================
-         HERO HEADER
+         COMPACT GOOGLE-FORM STYLE HEADER CARD
          ========================================== -->
-    <div class="ptrip-hero-card public-poll-hero">
-        <div class="ptrip-breadcrumb">
-            <span class="public-badge">🗳️ Sonderring Trip Poll</span>
-            <span class="status-pill ptrip-status-{{ ptrip.status|lower }}">{{ ptrip.get_status_display }}</span>
-            <span class="ptrip-respondent-pill">👥 {{ participant_count }} Response{{ participant_count|pluralize }}</span>
-        </div>
-        <h1 class="ptrip-hero-title">{{ ptrip.title }}</h1>
-        <p class="ptrip-hero-desc">
-            {% if ptrip.description %}
-                {{ ptrip.description }}
+    <div class="poll-card poll-header-card">
+        <div class="poll-header-meta">
+            <span class="poll-kicker">{% if poll %}{{ ptrip.title }}{% else %}Sonderring Poll{% endif %}</span>
+            {% if ptrip.status == 'CONVERTED' %}
+            <span class="status-pill ptrip-status-converted">Converted</span>
+            {% elif poll_obj.is_open %}
+            <span class="status-pill ptrip-status-open">Open</span>
             {% else %}
-                Organized by <strong>@{{ ptrip.created_by.handle }}</strong> — vote on options below and add comments! No account needed.
+            <span class="status-pill ptrip-status-closed">Closed</span>
             {% endif %}
-        </p>
+            <span class="poll-resp-count">{{ participant_count }} response{{ participant_count|pluralize }}</span>
+        </div>
+        <h1 class="poll-title">{{ poll_obj.title }}</h1>
+        {% if poll_obj.description %}
+        <p class="poll-desc">{{ poll_obj.description }}</p>
+        {% endif %}
 
+        {% if ptrip.location or ptrip.formatted_dates %}
+        <div class="poll-meta-chips">
+            {% if ptrip.location %}<span class="ptrip-meta-pill">📍 {{ ptrip.location }}</span>{% endif %}
+            {% if ptrip.formatted_dates %}<span class="ptrip-meta-pill">📅 {{ ptrip.formatted_dates }}</span>{% endif %}
+        </div>
+        {% endif %}
+
+        {% if not poll %}
         {% if cost_per_night_fmt or total_cost_fmt or ptrip.additional_notes %}
-        <div class="ptrip-meta-summary">
-            {% if cost_per_night_fmt %}<span class="ptrip-cost-chip">🌙 Est. {{ cost_per_night_fmt }} / night</span>{% endif %}
-            {% if total_cost_fmt %}<span class="ptrip-cost-chip">💵 Est. {{ total_cost_fmt }} total</span>{% endif %}
-            {% if ptrip.additional_notes %}
-            <div class="ptrip-notes-box">
-                <strong>📝 Additional Notes:</strong> {{ ptrip.additional_notes }}
-            </div>
-            {% endif %}
+        <div class="poll-meta-chips">
+            {% if cost_per_night_fmt %}<span class="ptrip-cost-chip">🌙 {{ cost_per_night_fmt }}/night</span>{% endif %}
+            {% if total_cost_fmt %}<span class="ptrip-cost-chip">💵 {{ total_cost_fmt }} total</span>{% endif %}
+            {% if ptrip.additional_notes %}<span class="poll-note-inline">{{ ptrip.additional_notes }}</span>{% endif %}
         </div>
         {% endif %}
+        {% endif %}
 
-        <!-- Pinned Confirmed Dates / Place Banner -->
         {% if ptrip.locked_date_option or ptrip.locked_place_option %}
-        <div class="ptrip-locked-banner" style="margin-top: 1rem;">
-            <div class="ptrip-locked-items">
-                <span class="ptrip-locked-label">🔒 Confirmed:</span>
-                {% if ptrip.locked_date_option %}
-                <span class="ptrip-locked-pill">📅 {{ ptrip.locked_date_option.title }}</span>
-                {% endif %}
-                {% if ptrip.locked_place_option %}
-                <span class="ptrip-locked-pill">📍 {{ ptrip.locked_place_option.title }}</span>
-                {% endif %}
-            </div>
-            {% if ptrip.enable_stay and ptrip.is_open %}
-            <span class="ptrip-next-step-chip">🏨 Now voting on Stay options below!</span>
-            {% endif %}
+        <div class="poll-locked-inline">
+            <strong>🔒 Confirmed:</strong>
+            {% if ptrip.locked_date_option %}<span class="ptrip-locked-pill">📅 {{ ptrip.locked_date_option.title }}</span>{% endif %}
+            {% if ptrip.locked_place_option %}<span class="ptrip-locked-pill">📍 {{ ptrip.locked_place_option.title }}</span>{% endif %}
         </div>
         {% endif %}
 
-        <!-- Post-Conversion Banner (Read-Only, Zero Private Data Leakage) -->
         {% if ptrip.status == 'CONVERTED' %}
-        <div class="ptrip-converted-banner">
+        <div class="ptrip-converted-banner" style="margin-top:0.75rem; padding:0.65rem 0.85rem;">
             <div>
                 <strong>🎉 This trip is official!</strong>
-                <p>The organizer has converted this poll into a Sonderring TripSpace. Voting is now closed.</p>
+                <span class="text-muted">Voting is now closed.</span>
             </div>
             {% if can_view_converted_trip and ptrip.converted_trip %}
-            <a href="{% url 'core:trip_workspace' ptrip.converted_trip.id %}" class="btn btn-primary btn-sm">Open TripSpace ➔</a>
+            <a href="{% url 'core:trip_workspace' ptrip.converted_trip.id %}" class="btn btn-primary btn-xs">Open TripSpace ➔</a>
             {% endif %}
         </div>
-        {% elif not ptrip.is_open %}
-        <div class="ptrip-closed-banner">
-            This poll is currently closed for new votes.
+        {% elif not poll_obj.is_open %}
+        <div class="ptrip-closed-banner" style="margin-top:0.65rem; padding:0.55rem 0.75rem;">
+            This poll is currently closed for new responses.
         </div>
         {% endif %}
     </div>
 
     {% if saved %}
-    <div class="ptrip-saved-banner">
-        <span>✨ Your votes are saved! You can return anytime to update them or vote on new options.</span>
+    <div class="poll-saved-bar">
+        <span>✓ Response saved! You can update your answers anytime.</span>
         {% if edit_link %}
-        <button type="button" class="btn btn-outline btn-xs" onclick="copyTextValue('{{ edit_link|escapejs }}', this)">Copy My Edit Link</button>
+        <button type="button" class="btn btn-outline btn-xs" onclick="copyTextValue('{{ edit_link|escapejs }}', this)">Copy Edit Link</button>
         {% endif %}
     </div>
     {% endif %}
 
     <!-- ==========================================
-         MAIN POLL BALLOT FORM
+         MAIN POLL FORM (MOUNTAIN WEEKEND COMPACT FORMAT)
          ========================================== -->
-    <form method="POST" action="{% url 'core:public_poll_submit' ptrip.share_token %}" id="publicPollBallotForm">
+    <form method="POST" action="{% url 'core:public_poll_submit' poll_obj.share_token %}" id="publicPollBallotForm" class="poll-main-form">
         {% csrf_token %}
         <!-- Honeypot anti-spam -->
         <div style="display:none;" aria-hidden="true">
             <input type="text" name="website_url" autocomplete="off" tabindex="-1">
         </div>
 
-        <!-- Participant Identity Card -->
-        {% if ptrip.is_open %}
-        <div class="ptrip-identity-card">
+        <!-- Optional Name (NO email input) -->
+        {% if poll_obj.is_open %}
+        <div class="poll-card poll-name-card">
             {% if participant %}
-            <div class="ptrip-identity-active">
-                <div>
-                    <span class="ptrip-identity-badge">✓ Voting as <strong>{{ participant.display_name }}</strong></span>
-                    {% if participant.email %}<span class="text-muted" style="font-size:0.85rem;">({{ participant.email }})</span>{% endif %}
+            <div class="poll-name-active-row">
+                <div class="poll-name-inline-edit">
+                    <label for="guestDisplayNameInput" class="poll-q-label" style="margin:0;">Name <span class="poll-opt-tag">(optional)</span></label>
+                    <input type="text" name="display_name" id="guestDisplayNameInput" class="form-control form-control-sm poll-name-input" value="{{ participant.display_name }}" placeholder="Your name (optional)">
                 </div>
-                <div class="ptrip-identity-actions">
+                <div class="poll-name-actions">
                     {% if edit_link %}
-                    <button type="button" class="btn btn-outline btn-xs" onclick="copyTextValue('{{ edit_link|escapejs }}', this)">🔗 Copy Edit Link</button>
+                    <button type="button" class="btn btn-outline btn-xs" onclick="copyTextValue('{{ edit_link|escapejs }}', this)">Copy Edit Link</button>
                     {% endif %}
                     {% if not current_user %}
                     <button type="submit" form="switchGuestForm" class="btn btn-outline btn-xs">Switch Person</button>
@@ -108,448 +104,436 @@
                 </div>
             </div>
             {% else %}
-            <div class="ptrip-identity-prompt">
-                <div class="form-row">
-                    <div class="form-col" style="flex: 1.2;">
-                        <label class="form-label">Your Name <span class="required">*</span></label>
-                        <input type="text" name="display_name" id="guestDisplayNameInput" class="form-control" placeholder="e.g. Sarah, Alex, Jordan" required value="{% if current_user %}{{ current_user.full_name }}{% endif %}">
-                    </div>
-                    <div class="form-col">
-                        <label class="form-label">Email (Optional)</label>
-                        <input type="email" name="email" class="form-control" placeholder="For TripSpace invite later (optional)" value="{% if current_user %}{{ current_user.email }}{% endif %}">
-                    </div>
-                </div>
+            <div class="poll-name-inline-edit">
+                <label for="guestDisplayNameInput" class="poll-q-label" style="margin:0;">Name <span class="poll-opt-tag">(optional)</span></label>
+                <input type="text" name="display_name" id="guestDisplayNameInput" class="form-control form-control-sm poll-name-input" placeholder="Your name (optional)" value="{% if current_user %}{{ current_user.full_name }}{% endif %}">
             </div>
             {% endif %}
         </div>
         {% endif %}
 
         <!-- ==========================================
-             1. POTENTIAL DATES
+             1. AVAILABILITY (REQUIRED PER ROW)
              ========================================== -->
-        {% if ptrip.enable_dates %}
-        <section id="section-dates" class="ptrip-section-card">
-            <div class="ptrip-section-header">
+        {% if poll_obj.enable_dates %}
+        <section id="section-dates" class="poll-card">
+            <div class="poll-q-header">
                 <div>
-                    <h2 class="ptrip-section-title">📅 Potential Dates</h2>
-                    <p class="ptrip-section-sub">Tap your availability for each date window.</p>
+                    <h2 class="poll-q-title">Availability <span class="required">*</span></h2>
+                    <p class="poll-q-sub">Choose one for each date.</p>
                 </div>
             </div>
 
             {% if date_options %}
-            <div class="ptrip-options-stack">
-                {% for opt in date_options %}
-                <div id="option-{{ opt.id }}" class="ptrip-option-card {% if opt.is_locked %}is-locked{% endif %}">
-                    <div class="ptrip-option-top">
-                        <div>
-                            <div class="ptrip-option-badges">
-                                {% if opt.is_locked %}<span class="ptrip-badge badge-locked">🔒 Confirmed Date</span>{% endif %}
-                                {% if opt.is_best_fit and not opt.is_locked %}<span class="ptrip-badge badge-best">🏆 Leading</span>{% endif %}
-                                {% if opt.added_by_label %}<span class="ptrip-badge badge-muted">by {{ opt.added_by_label }}</span>{% endif %}
-                            </div>
-                            <h3 class="ptrip-option-title">{{ opt.title }}</h3>
-                            {% if opt.formatted_dates %}<div class="ptrip-option-sub">📆 {{ opt.formatted_dates }}</div>{% endif %}
-                            {% if opt.subtitle %}<div class="ptrip-option-sub">{{ opt.subtitle }}</div>{% endif %}
-                        </div>
-                    </div>
-
-                    {% if opt.cost_per_night_fmt or opt.total_cost_fmt or opt.additional_notes %}
-                    <div class="ptrip-option-details">
-                        {% if opt.cost_per_night_fmt %}<span class="ptrip-cost-chip">🌙 {{ opt.cost_per_night_fmt }}/night</span>{% endif %}
-                        {% if opt.total_cost_fmt %}<span class="ptrip-cost-chip">💵 {{ opt.total_cost_fmt }} total</span>{% endif %}
-                        {% if opt.additional_notes %}<p class="ptrip-option-notes">📝 {{ opt.additional_notes }}</p>{% endif %}
-                    </div>
-                    {% endif %}
-
-                    {% if ptrip.is_open %}
-                    <div class="ptrip-vote-pill-group">
-                        <label class="vote-pill vote-green {% if opt.my_vote == 'WORKS' %}selected{% endif %}">
-                            <input type="radio" name="vote_{{ opt.id }}" value="WORKS" {% if opt.my_vote == 'WORKS' %}checked{% endif %} onchange="highlightVoteGroup(this)">
-                            <span>✅ Works</span>
-                            <span class="vote-pill-count">{{ opt.works_count }}</span>
-                        </label>
-                        <label class="vote-pill vote-amber {% if opt.my_vote == 'MAYBE' %}selected{% endif %}">
-                            <input type="radio" name="vote_{{ opt.id }}" value="MAYBE" {% if opt.my_vote == 'MAYBE' %}checked{% endif %} onchange="highlightVoteGroup(this)">
-                            <span>🟡 Maybe</span>
-                            <span class="vote-pill-count">{{ opt.maybe_count }}</span>
-                        </label>
-                        <label class="vote-pill vote-red {% if opt.my_vote == 'CANT' %}selected{% endif %}">
-                            <input type="radio" name="vote_{{ opt.id }}" value="CANT" {% if opt.my_vote == 'CANT' %}checked{% endif %} onchange="highlightVoteGroup(this)">
-                            <span>❌ Can't</span>
-                            <span class="vote-pill-count">{{ opt.cant_count }}</span>
-                        </label>
-                    </div>
-                    {% else %}
-                    <div class="ptrip-tally-row">
-                        <span class="tally-pill tally-green">✅ Works: <strong>{{ opt.works_count }}</strong></span>
-                        <span class="tally-pill tally-amber">🟡 Maybe: <strong>{{ opt.maybe_count }}</strong></span>
-                        <span class="tally-pill tally-red">❌ Can't: <strong>{{ opt.cant_count }}</strong></span>
-                    </div>
-                    {% endif %}
-
-                    {% if ptrip.show_voter_names and opt.voters_by_value %}
-                    <div class="ptrip-voters-breakdown">
-                        {% if opt.voters_by_value.WORKS %}<div><span class="voter-tag-green">Works:</span> {{ opt.voters_by_value.WORKS|join:", " }}</div>{% endif %}
-                        {% if opt.voters_by_value.MAYBE %}<div><span class="voter-tag-amber">Maybe:</span> {{ opt.voters_by_value.MAYBE|join:", " }}</div>{% endif %}
-                        {% if opt.voters_by_value.CANT %}<div><span class="voter-tag-red">Can't:</span> {{ opt.voters_by_value.CANT|join:", " }}</div>{% endif %}
-                    </div>
-                    {% endif %}
-
-                    <details class="ptrip-comments-drawer" {% if opt.comment_count > 0 %}open{% endif %}>
-                        <summary>💬 {{ opt.comment_count }} Comment{{ opt.comment_count|pluralize }}</summary>
-                        <div class="ptrip-comments-list">
-                            {% for c in opt.comments %}
-                            <div class="ptrip-comment-item">
-                                <strong>{{ c.author_name }}</strong>
-                                <span class="text-muted">{{ c.created_at|date:"M j, g:i A" }}</span>
-                                <p>{{ c.body }}</p>
-                            </div>
-                            {% empty %}
-                            <p class="text-muted" style="font-size:0.8rem;">No comments yet.</p>
-                            {% endfor %}
-                            {% if ptrip.is_open %}
-                            <button type="button" class="btn btn-outline btn-xs" onclick="openGuestCommentModal('{{ opt.id }}', '{{ opt.title|escapejs }}')">+ Add Comment</button>
+            <div class="poll-grid-wrap">
+                <table class="poll-grid-table">
+                    <thead>
+                        <tr>
+                            <th class="poll-row-label-col"></th>
+                            <th>That could work</th>
+                            <th>Depends</th>
+                            <th>100% Cannot</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for opt in date_options %}
+                        <tr id="option-{{ opt.id }}" class="{% if opt.is_locked %}poll-row-locked{% endif %}">
+                            <td class="poll-row-label-cell">
+                                <span class="poll-row-primary">{{ opt.formatted_dates|default:opt.title }}</span>
+                                {% if opt.is_locked %}<span class="poll-mini-tag tag-locked">🔒</span>{% endif %}
+                            </td>
+                            {% if poll_obj.is_open %}
+                            <td class="poll-grid-cell">
+                                <label class="poll-cell-hit" aria-label="{{ opt.title }} — That could work">
+                                    <input type="radio" name="vote_{{ opt.id }}" value="WORKS" {% if opt.my_vote == 'WORKS' %}checked{% endif %} required>
+                                    {% if opt.works_count %}<span class="poll-cell-count">{{ opt.works_count }}</span>{% endif %}
+                                </label>
+                            </td>
+                            <td class="poll-grid-cell">
+                                <label class="poll-cell-hit" aria-label="{{ opt.title }} — Depends">
+                                    <input type="radio" name="vote_{{ opt.id }}" value="MAYBE" {% if opt.my_vote == 'MAYBE' %}checked{% endif %} required>
+                                    {% if opt.maybe_count %}<span class="poll-cell-count">{{ opt.maybe_count }}</span>{% endif %}
+                                </label>
+                            </td>
+                            <td class="poll-grid-cell">
+                                <label class="poll-cell-hit" aria-label="{{ opt.title }} — 100% Cannot">
+                                    <input type="radio" name="vote_{{ opt.id }}" value="CANT" {% if opt.my_vote == 'CANT' %}checked{% endif %} required>
+                                    {% if opt.cant_count %}<span class="poll-cell-count">{{ opt.cant_count }}</span>{% endif %}
+                                </label>
+                            </td>
+                            {% else %}
+                            <td class="poll-grid-cell"><span class="tally-pill tally-green">{{ opt.works_count }}</span></td>
+                            <td class="poll-grid-cell"><span class="tally-pill tally-amber">{{ opt.maybe_count }}</span></td>
+                            <td class="poll-grid-cell"><span class="tally-pill tally-red">{{ opt.cant_count }}</span></td>
                             {% endif %}
-                        </div>
-                    </details>
-                </div>
-                {% endfor %}
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
             </div>
+
+            {% if poll_obj.show_voter_names and participant_count > 0 %}
+            <details class="poll-voters-details">
+                <summary>View who voted ({{ participant_count }})</summary>
+                <div class="poll-voters-mini-list">
+                    {% for opt in date_options %}
+                    {% if opt.voters_by_value %}
+                    <div class="poll-voters-mini-row">
+                        <strong>{{ opt.title }}:</strong>
+                        {% if opt.voters_by_value.WORKS %}<span class="voter-tag-green">Works:</span> {{ opt.voters_by_value.WORKS|join:", " }}{% endif %}
+                        {% if opt.voters_by_value.MAYBE %} · <span class="voter-tag-amber">Depends:</span> {{ opt.voters_by_value.MAYBE|join:", " }}{% endif %}
+                        {% if opt.voters_by_value.CANT %} · <span class="voter-tag-red">Can't:</span> {{ opt.voters_by_value.CANT|join:", " }}{% endif %}
+                    </div>
+                    {% endif %}
+                    {% endfor %}
+                </div>
+            </details>
+            {% endif %}
             {% else %}
-            <div class="ptrip-section-empty">No dates added yet.</div>
+            <div class="poll-empty-inline">No date ranges added yet.</div>
             {% endif %}
 
-            {% if ptrip.allow_guest_options and ptrip.is_open %}
-            <div class="ptrip-suggest-footer">
-                <button type="button" class="btn btn-outline btn-sm" onclick="openGuestSuggestModal('DATE')">+ Suggest Another Date</button>
+            {% if poll_obj.allow_guest_options and poll_obj.is_open %}
+            <div class="poll-card-footer">
+                <button type="button" class="poll-suggest-link" onclick="openGuestSuggestModal('DATE')">+ Suggest another date</button>
             </div>
             {% endif %}
         </section>
         {% endif %}
 
         <!-- ==========================================
-             2. POTENTIAL PLACES
+             2. FLEXIBILITY (DROPDOWN CHECKBOX) & MAX TRANSPORT TIME (DROPDOWN)
              ========================================== -->
-        {% if ptrip.enable_places %}
-        <section id="section-places" class="ptrip-section-card">
-            <div class="ptrip-section-header">
+        {% if poll_obj.enable_flexibility and flexibility_labels %}
+        <section id="section-flexibility" class="poll-card">
+            <div class="poll-q-header">
                 <div>
-                    <h2 class="ptrip-section-title">📍 Potential Places</h2>
-                    <p class="ptrip-section-sub">Rate your interest in each destination.</p>
+                    <h2 class="poll-q-title">Flexibility</h2>
+                    <p class="poll-q-sub">Select any day ranges that work for you.</p>
+                </div>
+            </div>
+            {% if poll_obj.is_open %}
+            <div class="poll-checkbox-dropdown" id="flexDropdown">
+                <button type="button" class="poll-cb-dropdown-trigger" id="flexDropdownTrigger" onclick="toggleFlexDropdown(event)" aria-expanded="false">
+                    <span id="flexDropdownLabel">
+                        {% if my_flexibility_selections %}
+                            {{ my_flexibility_selections|join:", " }}
+                        {% else %}
+                            Choose flexibility options…
+                        {% endif %}
+                    </span>
+                    <span class="poll-cb-caret">▾</span>
+                </button>
+                <div class="poll-cb-dropdown-menu" id="flexDropdownMenu">
+                    {% for label in flexibility_labels %}
+                    <label class="poll-cb-option">
+                        <input type="checkbox" name="flexibility_choices" value="{{ label }}" {% if label in my_flexibility_selections %}checked{% endif %} onchange="syncFlexDropdownLabel()">
+                        <span>{{ label }}</span>
+                    </label>
+                    {% endfor %}
+                </div>
+            </div>
+            {% else %}
+            <div class="poll-meta-chips">
+                {% for label, cnt in length_summary %}
+                <span class="cp-chip">{{ label }}: {{ cnt }}</span>
+                {% empty %}
+                <span class="text-muted" style="font-size:0.82rem;">No responses.</span>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </section>
+        {% endif %}
+
+        {% if poll_obj.enable_transport_time or not poll and ptrip.enable_constraints %}
+        <section id="section-transport" class="poll-card">
+            <div class="poll-q-header">
+                <div>
+                    <h2 class="poll-q-title">Max Transport Time</h2>
+                    <p class="poll-q-sub">How long are you comfortable traveling?</p>
+                </div>
+            </div>
+            {% if poll_obj.is_open %}
+            <select name="travel_time_tolerance" class="form-control form-control-sm poll-compact-select">
+                <option value="">Choose (optional)</option>
+                {% for tc in travel_time_choices %}
+                <option value="{{ tc }}" {% if participant and participant.travel_time_tolerance == tc %}selected{% endif %}>{{ tc }}</option>
+                {% endfor %}
+            </select>
+            {% else %}
+            <div class="poll-meta-chips">
+                {% for label, cnt in travel_summary %}
+                <span class="cp-chip">{{ label }}: {{ cnt }}</span>
+                {% empty %}
+                <span class="text-muted" style="font-size:0.82rem;">No responses.</span>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </section>
+        {% endif %}
+
+        <!-- ==========================================
+             3. LOCATIONS (CHECKBOX GRID — NOT REQUIRED)
+             ========================================== -->
+        {% if poll_obj.enable_places %}
+        <section id="section-places" class="poll-card">
+            <input type="hidden" name="places_grid_present" value="1">
+            <div class="poll-q-header">
+                <div>
+                    <h2 class="poll-q-title">Locations</h2>
+                    <p class="poll-q-sub">Check any that apply (optional).</p>
                 </div>
             </div>
 
             {% if place_options %}
-            <div class="ptrip-options-stack">
-                {% for opt in place_options %}
-                <div id="option-{{ opt.id }}" class="ptrip-option-card {% if opt.is_locked %}is-locked{% endif %}">
-                    <div class="ptrip-option-top">
-                        <div>
-                            <div class="ptrip-option-badges">
-                                {% if opt.is_locked %}<span class="ptrip-badge badge-locked">🔒 Confirmed Place</span>{% endif %}
-                                {% if opt.is_best_fit and not opt.is_locked %}<span class="ptrip-badge badge-best">🏆 Top Consensus</span>{% endif %}
-                                {% if opt.added_by_label %}<span class="ptrip-badge badge-muted">by {{ opt.added_by_label }}</span>{% endif %}
-                            </div>
-                            <h3 class="ptrip-option-title">{{ opt.title }}</h3>
-                            {% if opt.subtitle %}<div class="ptrip-option-sub">{{ opt.subtitle }}</div>{% endif %}
-                            {% if opt.link %}<a href="{{ opt.link }}" target="_blank" rel="noopener" class="ptrip-option-link">🔗 View Link ↗</a>{% endif %}
-                        </div>
-                    </div>
-
-                    {% if opt.cost_per_night_fmt or opt.total_cost_fmt or opt.additional_notes %}
-                    <div class="ptrip-option-details">
-                        {% if opt.cost_per_night_fmt %}<span class="ptrip-cost-chip">🌙 {{ opt.cost_per_night_fmt }}/night</span>{% endif %}
-                        {% if opt.total_cost_fmt %}<span class="ptrip-cost-chip">💵 {{ opt.total_cost_fmt }} total</span>{% endif %}
-                        {% if opt.additional_notes %}<p class="ptrip-option-notes">📝 {{ opt.additional_notes }}</p>{% endif %}
-                    </div>
-                    {% endif %}
-
-                    {% if ptrip.is_open %}
-                    <div class="ptrip-vote-pill-group">
-                        <label class="vote-pill vote-blue {% if opt.my_vote == 'LOVE' %}selected{% endif %}">
-                            <input type="radio" name="vote_{{ opt.id }}" value="LOVE" {% if opt.my_vote == 'LOVE' %}checked{% endif %} onchange="highlightVoteGroup(this)">
-                            <span>🔥 Love it</span>
-                            <span class="vote-pill-count">{{ opt.love_count }}</span>
-                        </label>
-                        <label class="vote-pill vote-green {% if opt.my_vote == 'INTERESTED' %}selected{% endif %}">
-                            <input type="radio" name="vote_{{ opt.id }}" value="INTERESTED" {% if opt.my_vote == 'INTERESTED' %}checked{% endif %} onchange="highlightVoteGroup(this)">
-                            <span>👍 Interested</span>
-                            <span class="vote-pill-count">{{ opt.interested_count }}</span>
-                        </label>
-                        <label class="vote-pill vote-amber {% if opt.my_vote == 'MAYBE' %}selected{% endif %}">
-                            <input type="radio" name="vote_{{ opt.id }}" value="MAYBE" {% if opt.my_vote == 'MAYBE' %}checked{% endif %} onchange="highlightVoteGroup(this)">
-                            <span>🟡 Depends</span>
-                            <span class="vote-pill-count">{{ opt.maybe_count }}</span>
-                        </label>
-                        <label class="vote-pill vote-red {% if opt.my_vote == 'PASS' %}selected{% endif %}">
-                            <input type="radio" name="vote_{{ opt.id }}" value="PASS" {% if opt.my_vote == 'PASS' %}checked{% endif %} onchange="highlightVoteGroup(this)">
-                            <span>👎 Pass</span>
-                            <span class="vote-pill-count">{{ opt.pass_count }}</span>
-                        </label>
-                    </div>
-                    {% else %}
-                    <div class="ptrip-tally-row">
-                        <span class="tally-pill tally-blue">🔥 Love: <strong>{{ opt.love_count }}</strong></span>
-                        <span class="tally-pill tally-green">👍 Interested: <strong>{{ opt.interested_count }}</strong></span>
-                        <span class="tally-pill tally-amber">🟡 Depends: <strong>{{ opt.maybe_count }}</strong></span>
-                        <span class="tally-pill tally-red">👎 Pass: <strong>{{ opt.pass_count }}</strong></span>
-                    </div>
-                    {% endif %}
-
-                    {% if ptrip.show_voter_names and opt.voters_by_value %}
-                    <div class="ptrip-voters-breakdown">
-                        {% if opt.voters_by_value.LOVE %}<div><span class="voter-tag-blue">Love:</span> {{ opt.voters_by_value.LOVE|join:", " }}</div>{% endif %}
-                        {% if opt.voters_by_value.INTERESTED %}<div><span class="voter-tag-green">Interested:</span> {{ opt.voters_by_value.INTERESTED|join:", " }}</div>{% endif %}
-                        {% if opt.voters_by_value.MAYBE %}<div><span class="voter-tag-amber">Depends:</span> {{ opt.voters_by_value.MAYBE|join:", " }}</div>{% endif %}
-                        {% if opt.voters_by_value.PASS %}<div><span class="voter-tag-red">Pass:</span> {{ opt.voters_by_value.PASS|join:", " }}</div>{% endif %}
-                    </div>
-                    {% endif %}
-
-                    <details class="ptrip-comments-drawer" {% if opt.comment_count > 0 %}open{% endif %}>
-                        <summary>💬 {{ opt.comment_count }} Comment{{ opt.comment_count|pluralize }}</summary>
-                        <div class="ptrip-comments-list">
-                            {% for c in opt.comments %}
-                            <div class="ptrip-comment-item">
-                                <strong>{{ c.author_name }}</strong>
-                                <span class="text-muted">{{ c.created_at|date:"M j, g:i A" }}</span>
-                                <p>{{ c.body }}</p>
-                            </div>
-                            {% empty %}
-                            <p class="text-muted" style="font-size:0.8rem;">No comments yet.</p>
-                            {% endfor %}
-                            {% if ptrip.is_open %}
-                            <button type="button" class="btn btn-outline btn-xs" onclick="openGuestCommentModal('{{ opt.id }}', '{{ opt.title|escapejs }}')">+ Add Comment</button>
+            <div class="poll-grid-wrap">
+                <table class="poll-grid-table">
+                    <thead>
+                        <tr>
+                            <th class="poll-row-label-col"></th>
+                            <th>Yes please!</th>
+                            <th>Definitely interested</th>
+                            <th>Depends</th>
+                            <th>Definitely no</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for opt in place_options %}
+                        <tr id="option-{{ opt.id }}" class="{% if opt.is_locked %}poll-row-locked{% endif %}">
+                            <td class="poll-row-label-cell">
+                                <span class="poll-row-primary">{{ opt.title }}</span>
+                                {% if opt.subtitle %}<span class="poll-row-secondary">({{ opt.subtitle }})</span>{% endif %}
+                                {% if opt.link %}<a href="{{ opt.link }}" target="_blank" rel="noopener" class="poll-mini-link" title="Open link">↗</a>{% endif %}
+                                {% if opt.is_locked %}<span class="poll-mini-tag tag-locked">🔒</span>{% endif %}
+                            </td>
+                            {% if poll_obj.is_open %}
+                            <td class="poll-grid-cell">
+                                <label class="poll-cell-hit" aria-label="{{ opt.title }} — Yes please!">
+                                    <input type="checkbox" name="vote_{{ opt.id }}" value="LOVE" {% if 'LOVE' in opt.my_votes %}checked{% endif %}>
+                                    {% if opt.love_count %}<span class="poll-cell-count">{{ opt.love_count }}</span>{% endif %}
+                                </label>
+                            </td>
+                            <td class="poll-grid-cell">
+                                <label class="poll-cell-hit" aria-label="{{ opt.title }} — Definitely interested">
+                                    <input type="checkbox" name="vote_{{ opt.id }}" value="INTERESTED" {% if 'INTERESTED' in opt.my_votes %}checked{% endif %}>
+                                    {% if opt.interested_count %}<span class="poll-cell-count">{{ opt.interested_count }}</span>{% endif %}
+                                </label>
+                            </td>
+                            <td class="poll-grid-cell">
+                                <label class="poll-cell-hit" aria-label="{{ opt.title }} — Depends">
+                                    <input type="checkbox" name="vote_{{ opt.id }}" value="MAYBE" {% if 'MAYBE' in opt.my_votes %}checked{% endif %}>
+                                    {% if opt.maybe_count %}<span class="poll-cell-count">{{ opt.maybe_count }}</span>{% endif %}
+                                </label>
+                            </td>
+                            <td class="poll-grid-cell">
+                                <label class="poll-cell-hit" aria-label="{{ opt.title }} — Definitely no">
+                                    <input type="checkbox" name="vote_{{ opt.id }}" value="PASS" {% if 'PASS' in opt.my_votes %}checked{% endif %}>
+                                    {% if opt.pass_count %}<span class="poll-cell-count">{{ opt.pass_count }}</span>{% endif %}
+                                </label>
+                            </td>
+                            {% else %}
+                            <td class="poll-grid-cell"><span class="tally-pill tally-blue">{{ opt.love_count }}</span></td>
+                            <td class="poll-grid-cell"><span class="tally-pill tally-green">{{ opt.interested_count }}</span></td>
+                            <td class="poll-grid-cell"><span class="tally-pill tally-amber">{{ opt.maybe_count }}</span></td>
+                            <td class="poll-grid-cell"><span class="tally-pill tally-red">{{ opt.pass_count }}</span></td>
                             {% endif %}
-                        </div>
-                    </details>
-                </div>
-                {% endfor %}
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
             </div>
+
+            {% if poll_obj.show_voter_names and participant_count > 0 %}
+            <details class="poll-voters-details">
+                <summary>View location votes</summary>
+                <div class="poll-voters-mini-list">
+                    {% for opt in place_options %}
+                    {% if opt.voters_by_value %}
+                    <div class="poll-voters-mini-row">
+                        <strong>{{ opt.title }}:</strong>
+                        {% if opt.voters_by_value.LOVE %}<span class="voter-tag-blue">Yes please!:</span> {{ opt.voters_by_value.LOVE|join:", " }}{% endif %}
+                        {% if opt.voters_by_value.INTERESTED %} · <span class="voter-tag-green">Interested:</span> {{ opt.voters_by_value.INTERESTED|join:", " }}{% endif %}
+                        {% if opt.voters_by_value.MAYBE %} · <span class="voter-tag-amber">Depends:</span> {{ opt.voters_by_value.MAYBE|join:", " }}{% endif %}
+                        {% if opt.voters_by_value.PASS %} · <span class="voter-tag-red">No:</span> {{ opt.voters_by_value.PASS|join:", " }}{% endif %}
+                    </div>
+                    {% endif %}
+                    {% endfor %}
+                </div>
+            </details>
+            {% endif %}
             {% else %}
-            <div class="ptrip-section-empty">No places added yet.</div>
+            <div class="poll-empty-inline">No locations added yet.</div>
             {% endif %}
 
-            {% if ptrip.allow_guest_options and ptrip.is_open %}
-            <div class="ptrip-suggest-footer">
-                <button type="button" class="btn btn-outline btn-sm" onclick="openGuestSuggestModal('PLACE')">+ Suggest Another Place</button>
+            {% if poll_obj.allow_guest_options and poll_obj.is_open %}
+            <div class="poll-card-footer">
+                <button type="button" class="poll-suggest-link" onclick="openGuestSuggestModal('PLACE')">+ Suggest another location</button>
             </div>
             {% endif %}
         </section>
         {% endif %}
 
         <!-- ==========================================
-             3. OPTIONAL GROUP CONSTRAINTS
-             ========================================== -->
-        {% if ptrip.enable_constraints and ptrip.is_open %}
-        <section id="section-constraints" class="ptrip-section-card">
-            <div class="ptrip-section-header">
-                <div>
-                    <h2 class="ptrip-section-title">⏱️ Your Preferences</h2>
-                    <p class="ptrip-section-sub">Helps the group balance trip length and travel time.</p>
-                </div>
-            </div>
-            <div class="form-row">
-                <div class="form-col">
-                    <label class="form-label">Preferred Trip Length</label>
-                    <select name="preferred_length" class="form-control">
-                        <option value="">Select preference (optional)</option>
-                        {% for lc in length_choices %}
-                        <option value="{{ lc }}" {% if participant and participant.preferred_length == lc %}selected{% endif %}>{{ lc }}</option>
-                        {% endfor %}
-                    </select>
-                </div>
-                <div class="form-col">
-                    <label class="form-label">Travel Time Tolerance</label>
-                    <select name="travel_time_tolerance" class="form-control">
-                        <option value="">Select max travel time (optional)</option>
-                        {% for tc in travel_time_choices %}
-                        <option value="{{ tc }}" {% if participant and participant.travel_time_tolerance == tc %}selected{% endif %}>{{ tc }}</option>
-                        {% endfor %}
-                    </select>
-                </div>
-            </div>
-            <div class="form-group" style="margin-top:0.75rem;">
-                <label class="form-label">Timing / Travel Notes (Optional)</label>
-                <input type="text" name="constraint_notes" class="form-control" placeholder="e.g. Can leave Friday after 4pm, happy to drive 4 people" value="{% if participant %}{{ participant.constraint_notes|default:'' }}{% endif %}">
-            </div>
-        </section>
-        {% endif %}
-
-        <!-- ==========================================
-             4. ENABLED DIMENSIONS (STAY, MOVE, TASTE, PLAY)
+             4. SELECTED TRIP IDEAS (STAY / MOVE / TASTE / PLAY)
              ========================================== -->
         {% for dim in enabled_dimension_sections %}
-        <section id="section-{{ dim.slug }}" class="ptrip-section-card">
-            <div class="ptrip-section-header">
+        <section id="section-{{ dim.slug }}" class="poll-card">
+            <div class="poll-q-header">
                 <div>
-                    <h2 class="ptrip-section-title">{{ dim.icon }} {{ dim.label }}</h2>
-                    <p class="ptrip-section-sub">Upvote, downvote, and comment on {{ dim.label|lower }} options.</p>
+                    <h2 class="poll-q-title">{{ dim.icon }} {{ dim.label }}</h2>
+                    <p class="poll-q-sub">Upvote or downvote {{ dim.label|lower }} ideas.</p>
                 </div>
             </div>
 
             {% if dim.options %}
-            <div class="ptrip-dim-grid">
+            <div class="poll-dim-list">
                 {% for opt in dim.options %}
-                <div id="option-{{ opt.id }}" class="ptrip-option-card {% if opt.is_best_fit %}is-best-fit{% endif %}">
-                    <div class="ptrip-option-top">
-                        <div>
-                            <div class="ptrip-option-badges">
-                                {% if opt.item_subtype %}<span class="ptrip-badge badge-dim">{{ opt.item_subtype }}</span>{% endif %}
-                                {% if opt.is_best_fit %}<span class="ptrip-badge badge-best">🏆 Top Voted</span>{% endif %}
-                                {% if opt.added_by_label %}<span class="ptrip-badge badge-muted">by {{ opt.added_by_label }}</span>{% endif %}
-                            </div>
-                            <h3 class="ptrip-option-title">{{ opt.title }}</h3>
-                            {% if opt.subtitle %}<div class="ptrip-option-sub">{{ opt.subtitle }}</div>{% endif %}
-                            {% if opt.location %}<div class="ptrip-option-sub">📍 {{ opt.location }}</div>{% endif %}
-                            {% if opt.link %}<a href="{{ opt.link }}" target="_blank" rel="noopener" class="ptrip-option-link">🔗 View Listing / Link ↗</a>{% endif %}
+                <div id="option-{{ opt.id }}" class="poll-dim-row">
+                    <div class="poll-dim-info">
+                        <div class="poll-dim-title-line">
+                            <strong>{{ opt.title }}</strong>
+                            {% if opt.item_subtype %}<span class="ptrip-badge badge-dim">{{ opt.item_subtype }}</span>{% endif %}
+                            {% if opt.link %}<a href="{{ opt.link }}" target="_blank" rel="noopener" class="poll-mini-link">Open Link ↗</a>{% endif %}
                         </div>
-                    </div>
-
-                    {% if opt.cost_per_night_fmt or opt.total_cost_fmt or opt.additional_notes %}
-                    <div class="ptrip-option-details">
-                        {% if opt.cost_per_night_fmt %}<span class="ptrip-cost-chip">🌙 {{ opt.cost_per_night_fmt }}/night</span>{% endif %}
-                        {% if opt.total_cost_fmt %}<span class="ptrip-cost-chip">💵 {{ opt.total_cost_fmt }} total</span>{% endif %}
-                        {% if opt.additional_notes %}<p class="ptrip-option-notes">📝 {{ opt.additional_notes }}</p>{% endif %}
-                    </div>
-                    {% endif %}
-
-                    {% if ptrip.is_open %}
-                    <div class="ptrip-vote-pill-group">
-                        <label class="vote-pill vote-green {% if opt.my_vote == 'UP' %}selected{% endif %}">
-                            <input type="radio" name="vote_{{ opt.id }}" value="UP" {% if opt.my_vote == 'UP' %}checked{% endif %} onchange="highlightVoteGroup(this)">
-                            <span>👍 Upvote</span>
-                            <span class="vote-pill-count">{{ opt.up_count }}</span>
-                        </label>
-                        <label class="vote-pill vote-red {% if opt.my_vote == 'DOWN' %}selected{% endif %}">
-                            <input type="radio" name="vote_{{ opt.id }}" value="DOWN" {% if opt.my_vote == 'DOWN' %}checked{% endif %} onchange="highlightVoteGroup(this)">
-                            <span>👎 Downvote</span>
-                            <span class="vote-pill-count">{{ opt.down_count }}</span>
-                        </label>
-                    </div>
-                    {% else %}
-                    <div class="ptrip-tally-row">
-                        <span class="tally-pill tally-green">👍 Upvotes: <strong>{{ opt.up_count }}</strong></span>
-                        <span class="tally-pill tally-red">👎 Downvotes: <strong>{{ opt.down_count }}</strong></span>
-                    </div>
-                    {% endif %}
-
-                    {% if ptrip.show_voter_names and opt.voters_by_value %}
-                    <div class="ptrip-voters-breakdown">
-                        {% if opt.voters_by_value.UP %}<div><span class="voter-tag-green">Upvoted:</span> {{ opt.voters_by_value.UP|join:", " }}</div>{% endif %}
-                        {% if opt.voters_by_value.DOWN %}<div><span class="voter-tag-red">Downvoted:</span> {{ opt.voters_by_value.DOWN|join:", " }}</div>{% endif %}
-                    </div>
-                    {% endif %}
-
-                    <details class="ptrip-comments-drawer" {% if opt.comment_count > 0 %}open{% endif %}>
-                        <summary>💬 {{ opt.comment_count }} Comment{{ opt.comment_count|pluralize }}</summary>
-                        <div class="ptrip-comments-list">
-                            {% for c in opt.comments %}
-                            <div class="ptrip-comment-item">
-                                <strong>{{ c.author_name }}</strong>
-                                <span class="text-muted">{{ c.created_at|date:"M j, g:i A" }}</span>
-                                <p>{{ c.body }}</p>
-                            </div>
-                            {% empty %}
-                            <p class="text-muted" style="font-size:0.8rem;">No comments yet.</p>
-                            {% endfor %}
-                            {% if ptrip.is_open %}
-                            <button type="button" class="btn btn-outline btn-xs" onclick="openGuestCommentModal('{{ opt.id }}', '{{ opt.title|escapejs }}')">+ Add Comment</button>
-                            {% endif %}
+                        {% if opt.subtitle or opt.location or opt.cost_per_night_fmt or opt.total_cost_fmt or opt.additional_notes %}
+                        <div class="poll-dim-meta">
+                            {% if opt.subtitle %}<span>{{ opt.subtitle }}</span>{% endif %}
+                            {% if opt.location %}<span>📍 {{ opt.location }}</span>{% endif %}
+                            {% if opt.cost_per_night_fmt %}<span class="ptrip-cost-chip">{{ opt.cost_per_night_fmt }}/night</span>{% endif %}
+                            {% if opt.total_cost_fmt %}<span class="ptrip-cost-chip">{{ opt.total_cost_fmt }} total</span>{% endif %}
+                            {% if opt.additional_notes %}<span class="poll-note-inline">{{ opt.additional_notes }}</span>{% endif %}
                         </div>
-                    </details>
+                        {% endif %}
+                    </div>
+
+                    <div class="poll-dim-actions">
+                        {% if poll_obj.is_open %}
+                        <div class="ptrip-vote-pill-group poll-compact-pills">
+                            <label class="vote-pill vote-green vote-pill-sm {% if opt.my_vote == 'UP' %}selected{% endif %}">
+                                <input type="radio" name="vote_{{ opt.id }}" value="UP" {% if opt.my_vote == 'UP' %}checked{% endif %} onchange="highlightVoteGroup(this)">
+                                <span>👍</span><span class="vote-pill-count">{{ opt.up_count }}</span>
+                            </label>
+                            <label class="vote-pill vote-red vote-pill-sm {% if opt.my_vote == 'DOWN' %}selected{% endif %}">
+                                <input type="radio" name="vote_{{ opt.id }}" value="DOWN" {% if opt.my_vote == 'DOWN' %}checked{% endif %} onchange="highlightVoteGroup(this)">
+                                <span>👎</span><span class="vote-pill-count">{{ opt.down_count }}</span>
+                            </label>
+                            <button type="button" class="btn btn-outline btn-xs" onclick="openGuestCommentModal('{{ opt.id }}', '{{ opt.title|escapejs }}')" title="Comments">💬 {{ opt.comment_count }}</button>
+                        </div>
+                        {% else %}
+                        <span class="tally-pill tally-green">👍 {{ opt.up_count }}</span>
+                        <span class="tally-pill tally-red">👎 {{ opt.down_count }}</span>
+                        {% endif %}
+                    </div>
                 </div>
                 {% endfor %}
             </div>
+
+            {% if poll_obj.show_voter_names and participant_count > 0 %}
+            <details class="poll-voters-details">
+                <summary>View {{ dim.label|lower }} votes</summary>
+                <div class="poll-voters-mini-list">
+                    {% for opt in dim.options %}
+                    {% if opt.voters_by_value %}
+                    <div class="poll-voters-mini-row">
+                        <strong>{{ opt.title }}:</strong>
+                        {% if opt.voters_by_value.UP %}<span class="voter-tag-green">👍</span> {{ opt.voters_by_value.UP|join:", " }}{% endif %}
+                        {% if opt.voters_by_value.DOWN %} · <span class="voter-tag-red">👎</span> {{ opt.voters_by_value.DOWN|join:", " }}{% endif %}
+                    </div>
+                    {% endif %}
+                    {% endfor %}
+                </div>
+            </details>
+            {% endif %}
             {% else %}
-            <div class="ptrip-section-empty">No {{ dim.label|lower }} options added yet.</div>
+            <div class="poll-empty-inline">No {{ dim.label|lower }} ideas added yet.</div>
             {% endif %}
 
-            {% if ptrip.allow_guest_options and ptrip.is_open %}
-            <div class="ptrip-suggest-footer">
-                <button type="button" class="btn btn-outline btn-sm" onclick="openGuestSuggestModal('{{ dim.key }}')">+ Suggest a {{ dim.short_label }} Option</button>
+            {% if poll_obj.allow_guest_options and poll_obj.is_open %}
+            <div class="poll-card-footer">
+                <button type="button" class="poll-suggest-link" onclick="openGuestSuggestModal('{{ dim.key }}')">+ Suggest a {{ dim.short_label|lower }} option</button>
             </div>
             {% endif %}
         </section>
         {% endfor %}
 
-        {% if ptrip.is_open %}
-        <div class="ptrip-sticky-submit-bar">
-            <button type="submit" class="btn btn-primary btn-lg" style="width:100%; justify-content:center;">
-                ✨ {% if participant %}Update My Votes{% else %}Submit My Votes{% endif %}
+        {% if poll_obj.is_open %}
+        <div class="poll-submit-row">
+            <button type="submit" class="btn btn-primary btn-modern">
+                {% if participant %}Update Response{% else %}Submit Response{% endif %}
             </button>
+            {% if poll_obj.enable_dates and date_options %}
+            <span class="poll-submit-hint">* Required</span>
+            {% endif %}
         </div>
         {% endif %}
     </form>
 
-    <form id="switchGuestForm" method="POST" action="{% url 'core:public_poll_switch_guest' ptrip.share_token %}" style="display:none;">
+    <form id="switchGuestForm" method="POST" action="{% url 'core:public_poll_switch_guest' poll_obj.share_token %}" style="display:none;">
         {% csrf_token %}
     </form>
 
     <!-- ==========================================
-         GENERAL DISCUSSION
+         COMPACT GENERAL COMMENTS (OPTIONAL)
          ========================================== -->
-    <section id="general-discussion" class="ptrip-section-card" style="margin-top: 1.5rem;">
-        <div class="ptrip-section-header">
-            <div>
-                <h2 class="ptrip-section-title">💬 General Comments</h2>
-                <p class="ptrip-section-sub">Questions, carpool notes, or ideas for the group</p>
-            </div>
-        </div>
-        <div class="ptrip-comments-list">
-            {% for c in general_comments %}
-            <div class="ptrip-comment-item">
-                <strong>{{ c.author_name }}</strong>
-                <span class="text-muted">{{ c.created_at|date:"M j, g:i A" }}</span>
-                <p>{{ c.body }}</p>
-            </div>
-            {% empty %}
-            <p class="text-muted" style="font-size:0.9rem;">No general comments yet.</p>
-            {% endfor %}
+    <section id="general-discussion" class="poll-card poll-comments-card">
+        <details {% if general_comments %}open{% endif %}>
+            <summary class="poll-comments-summary">💬 Comments ({{ general_comments|length }})</summary>
+            <div class="ptrip-comments-list" style="margin-top:0.6rem;">
+                {% for c in general_comments %}
+                <div class="ptrip-comment-item">
+                    <strong>{{ c.author_name }}</strong>
+                    <span class="text-muted">{{ c.created_at|date:"M j, g:i A" }}</span>
+                    <p>{{ c.body }}</p>
+                </div>
+                {% empty %}
+                <p class="text-muted" style="font-size:0.82rem;">No comments yet.</p>
+                {% endfor %}
 
-            {% if ptrip.is_open %}
-            <form method="POST" action="{% url 'core:public_poll_comment' ptrip.share_token %}" class="ptrip-general-comment-form">
-                {% csrf_token %}
-                <div style="display:none;" aria-hidden="true"><input type="text" name="website_url" tabindex="-1"></div>
-                {% if not participant %}
-                <input type="text" name="display_name" class="form-control form-control-sm" placeholder="Your name *" required value="{% if current_user %}{{ current_user.full_name }}{% endif %}" style="max-width: 180px;">
+                {% if poll_obj.is_open %}
+                <form method="POST" action="{% url 'core:public_poll_comment' poll_obj.share_token %}" class="ptrip-general-comment-form">
+                    {% csrf_token %}
+                    <div style="display:none;" aria-hidden="true"><input type="text" name="website_url" tabindex="-1"></div>
+                    {% if not participant %}
+                    <input type="text" name="display_name" class="form-control form-control-sm" placeholder="Name (optional)" value="{% if current_user %}{{ current_user.full_name }}{% endif %}" style="max-width: 150px;">
+                    {% endif %}
+                    <input type="text" name="body" class="form-control form-control-sm" placeholder="Add a comment..." required>
+                    <button type="submit" class="btn btn-outline btn-xs">Post</button>
+                </form>
                 {% endif %}
-                <input type="text" name="body" class="form-control form-control-sm" placeholder="Write a comment for the group..." required>
-                <button type="submit" class="btn btn-primary btn-sm">Post</button>
-            </form>
-            {% endif %}
-        </div>
+            </div>
+        </details>
     </section>
 </div>
 
 <!-- ==========================================
-     GUEST OPTION COMMENT MODAL
+     GUEST OPTION COMMENT MODAL (OPTIONAL NAME, NO EMAIL)
      ========================================== -->
-{% if ptrip.is_open %}
+{% if poll_obj.is_open %}
 <div id="guestCommentModal" class="modal-backdrop">
     <div class="modal-card">
-        <div class="modal-header">
-            <div>
-                <h2 class="modal-title" id="guestCommentModalTitle">💬 Comment on Option</h2>
-            </div>
-            <button type="button" class="modal-close" onclick="closeModal('guestCommentModal')">×</button>
+        <div class="modal-header cp-modal-header">
+            <h2 class="modal-title" id="guestCommentModalTitle">💬 Comment on Option</h2>
+            <button type="button" class="cp-icon-close" onclick="closeModal('guestCommentModal')" aria-label="Close">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
         </div>
-        <form method="POST" action="{% url 'core:public_poll_comment' ptrip.share_token %}" class="modal-form">
+        <form method="POST" action="{% url 'core:public_poll_comment' poll_obj.share_token %}" class="modal-form">
             {% csrf_token %}
             <div style="display:none;" aria-hidden="true"><input type="text" name="website_url" tabindex="-1"></div>
             <input type="hidden" name="option_id" id="guestCommentOptionId" value="">
             {% if not participant %}
             <div class="form-group">
-                <label class="form-label">Your Name <span class="required">*</span></label>
-                <input type="text" name="display_name" id="guestCommentDisplayName" class="form-control" required value="{% if current_user %}{{ current_user.full_name }}{% endif %}" placeholder="e.g. Sarah">
+                <label class="form-label">Name <span class="cp-optional-tag">(optional)</span></label>
+                <input type="text" name="display_name" id="guestCommentDisplayName" class="form-control cp-input" value="{% if current_user %}{{ current_user.full_name }}{% endif %}" placeholder="Optional">
             </div>
             {% endif %}
             <div class="form-group">
                 <label class="form-label">Comment <span class="required">*</span></label>
-                <textarea name="body" class="form-control" rows="3" required placeholder="Share a thought, question, or constraint..."></textarea>
+                <textarea name="body" class="form-control cp-input" rows="2" required placeholder="Share a thought or question..."></textarea>
             </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" onclick="closeModal('guestCommentModal')">Cancel</button>
-                <button type="submit" class="btn btn-primary">Post Comment</button>
+            <div class="modal-footer cp-modal-footer">
+                <button type="button" class="btn btn-ghost" onclick="closeModal('guestCommentModal')">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-modern">Post</button>
             </div>
         </form>
     </div>
@@ -557,69 +541,74 @@
 {% endif %}
 
 <!-- ==========================================
-     GUEST SUGGEST OPTION MODAL
+     GUEST SUGGEST OPTION MODAL (DATE = START/END ONLY; PLACE = NAME ONLY)
      ========================================== -->
-{% if ptrip.allow_guest_options and ptrip.is_open %}
+{% if poll_obj.allow_guest_options and poll_obj.is_open %}
 <div id="guestSuggestModal" class="modal-backdrop">
     <div class="modal-card">
-        <div class="modal-header">
-            <div>
-                <h2 class="modal-title" id="guestSuggestModalTitle">Suggest an Option</h2>
-                <p class="modal-subtitle">Add an idea with optional link, cost per night, total cost, and notes.</p>
-            </div>
-            <button type="button" class="modal-close" onclick="closeModal('guestSuggestModal')">×</button>
+        <div class="modal-header cp-modal-header">
+            <h2 class="modal-title" id="guestSuggestModalTitle">Suggest an Option</h2>
+            <button type="button" class="cp-icon-close" onclick="closeModal('guestSuggestModal')" aria-label="Close">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
         </div>
-        <form method="POST" action="{% url 'core:public_poll_suggest_option' ptrip.share_token %}" class="modal-form">
+        <form method="POST" action="{% url 'core:public_poll_suggest_option' poll_obj.share_token %}" class="modal-form">
             {% csrf_token %}
             <div style="display:none;" aria-hidden="true"><input type="text" name="website_url" tabindex="-1"></div>
             <input type="hidden" name="section" id="guestSuggestSection" value="PLACE">
             {% if not participant %}
             <div class="form-group">
-                <label class="form-label">Your Name <span class="required">*</span></label>
-                <input type="text" name="display_name" id="guestSuggestDisplayName" class="form-control" required value="{% if current_user %}{{ current_user.full_name }}{% endif %}" placeholder="e.g. Sarah">
+                <label class="form-label">Your Name <span class="cp-optional-tag">(optional)</span></label>
+                <input type="text" name="display_name" id="guestSuggestDisplayName" class="form-control cp-input" value="{% if current_user %}{{ current_user.full_name }}{% endif %}" placeholder="Optional">
             </div>
             {% endif %}
-            <div class="form-group">
-                <label class="form-label">Option Title <span class="required">*</span></label>
-                <input type="text" name="title" id="guestSuggestTitle" class="form-control" required placeholder="e.g. Big Bear Cabin or Feb 12 – 15">
-            </div>
+
             <div class="form-row" id="guestSuggestDatesRow" style="display:none;">
                 <div class="form-col">
-                    <label class="form-label">Start Date (Optional)</label>
-                    <input type="date" name="start_date" class="form-control">
+                    <label class="form-label">Start Date <span class="required">*</span></label>
+                    <input type="date" name="start_date" id="guestSuggestStartDate" class="form-control cp-input">
                 </div>
                 <div class="form-col">
-                    <label class="form-label">End Date (Optional)</label>
-                    <input type="date" name="end_date" class="form-control">
+                    <label class="form-label">End Date <span class="required">*</span></label>
+                    <input type="date" name="end_date" id="guestSuggestEndDate" class="form-control cp-input">
                 </div>
             </div>
-            <div class="form-row">
-                <div class="form-col">
-                    <label class="form-label">Subtitle (Optional)</label>
-                    <input type="text" name="subtitle" class="form-control" placeholder="e.g. 2 hrs drive or 4 bed · 8 guests">
+
+            <div class="form-group" id="guestSuggestTitleGroup">
+                <label class="form-label" id="guestSuggestTitleLabel">Location Name <span class="required">*</span></label>
+                <input type="text" name="title" id="guestSuggestTitle" class="form-control cp-input" placeholder="e.g. Big Bear Lake">
+            </div>
+
+            <div id="guestSuggestNonDateFields">
+                <div class="form-row">
+                    <div class="form-col">
+                        <label class="form-label">Short Note (Optional)</label>
+                        <input type="text" name="subtitle" class="form-control cp-input" placeholder="e.g. 4 bed · 8 guests">
+                    </div>
+                    <div class="form-col">
+                        <label class="form-label">Link (Optional)</label>
+                        <input type="url" name="link" class="form-control cp-input" placeholder="https://...">
+                    </div>
                 </div>
-                <div class="form-col">
-                    <label class="form-label">Link (Optional)</label>
-                    <input type="url" name="link" class="form-control" placeholder="https://...">
+                <div class="form-row">
+                    <div class="form-col">
+                        <label class="form-label">Cost per Night (Optional)</label>
+                        <input type="number" name="cost_per_night" step="0.01" min="0" class="form-control cp-input" placeholder="e.g. 280.00">
+                    </div>
+                    <div class="form-col">
+                        <label class="form-label">Total Cost (Optional)</label>
+                        <input type="number" name="total_cost" step="0.01" min="0" class="form-control cp-input" placeholder="e.g. 840.00">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Additional Notes (Optional)</label>
+                    <input type="text" name="additional_notes" class="form-control cp-input" placeholder="Optional details...">
                 </div>
             </div>
-            <div class="form-row">
-                <div class="form-col">
-                    <label class="form-label">Cost per Night (Optional)</label>
-                    <input type="number" name="cost_per_night" step="0.01" min="0" class="form-control" placeholder="e.g. 280.00">
-                </div>
-                <div class="form-col">
-                    <label class="form-label">Total Cost (Optional)</label>
-                    <input type="number" name="total_cost" step="0.01" min="0" class="form-control" placeholder="e.g. 840.00">
-                </div>
-            </div>
-            <div class="form-group">
-                <label class="form-label">Additional Notes (Optional)</label>
-                <input type="text" name="additional_notes" class="form-control" placeholder="e.g. Great patio, close to town, pet-friendly">
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" onclick="closeModal('guestSuggestModal')">Cancel</button>
-                <button type="submit" class="btn btn-primary">Add Suggestion</button>
+
+            <div class="modal-footer cp-modal-footer">
+                <button type="button" class="btn btn-ghost" onclick="closeModal('guestSuggestModal')">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-modern">Add</button>
             </div>
         </form>
     </div>
@@ -637,6 +626,39 @@ function highlightVoteGroup(radioEl) {
     if (label) label.classList.add('selected');
 }
 
+function toggleFlexDropdown(e) {
+    e.stopPropagation();
+    const wrapper = document.getElementById('flexDropdown');
+    const trigger = document.getElementById('flexDropdownTrigger');
+    if (!wrapper) return;
+    const isOpen = wrapper.classList.toggle('open');
+    if (trigger) trigger.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+}
+
+function syncFlexDropdownLabel() {
+    const wrapper = document.getElementById('flexDropdown');
+    const labelEl = document.getElementById('flexDropdownLabel');
+    if (!wrapper || !labelEl) return;
+    const checked = Array.from(wrapper.querySelectorAll('input[name="flexibility_choices"]:checked')).map(cb => cb.value);
+    labelEl.textContent = checked.length ? checked.join(', ') : 'Choose flexibility options…';
+}
+
+document.addEventListener('click', function(e) {
+    const wrapper = document.getElementById('flexDropdown');
+    if (wrapper && !wrapper.contains(e.target)) {
+        wrapper.classList.remove('open');
+        const trigger = document.getElementById('flexDropdownTrigger');
+        if (trigger) trigger.setAttribute('aria-expanded', 'false');
+    }
+});
+
+document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') {
+        const wrapper = document.getElementById('flexDropdown');
+        if (wrapper) wrapper.classList.remove('open');
+    }
+});
+
 function openGuestCommentModal(optionId, optionTitle) {
     document.getElementById('guestCommentOptionId').value = optionId;
     document.getElementById('guestCommentModalTitle').textContent = `💬 Comment on "${optionTitle}"`;
@@ -649,17 +671,38 @@ function openGuestCommentModal(optionId, optionTitle) {
 }
 
 function openGuestSuggestModal(section) {
+    const isDate = section === 'DATE';
+    const isPlace = section === 'PLACE';
     document.getElementById('guestSuggestSection').value = section;
     const labels = {
-        DATE: '📅 Suggest a Date',
-        PLACE: '📍 Suggest a Place',
-        STAY: '🏨 Suggest a Stay Option',
-        MOVE: '✈️ Suggest a Move Option',
-        TASTE: '🍽️ Suggest a Taste Option',
-        PLAY: '🎭 Suggest a Play Option'
+        DATE: 'Suggest a Date Range',
+        PLACE: 'Suggest a Location',
+        STAY: 'Suggest a Stay Option',
+        MOVE: 'Suggest a Move Option',
+        TASTE: 'Suggest a Taste Option',
+        PLAY: 'Suggest a Play Option'
     };
     document.getElementById('guestSuggestModalTitle').textContent = labels[section] || 'Suggest an Option';
-    document.getElementById('guestSuggestDatesRow').style.display = section === 'DATE' ? 'flex' : 'none';
+
+    const startInput = document.getElementById('guestSuggestStartDate');
+    const endInput = document.getElementById('guestSuggestEndDate');
+    const titleGroup = document.getElementById('guestSuggestTitleGroup');
+    const titleInput = document.getElementById('guestSuggestTitle');
+    const titleLabel = document.getElementById('guestSuggestTitleLabel');
+
+    document.getElementById('guestSuggestDatesRow').style.display = isDate ? 'flex' : 'none';
+    titleGroup.style.display = isDate ? 'none' : 'block';
+    document.getElementById('guestSuggestNonDateFields').style.display = (isDate || isPlace) ? 'none' : 'block';
+
+    startInput.required = isDate;
+    endInput.required = isDate;
+    startInput.value = '';
+    endInput.value = '';
+    titleInput.value = '';
+    titleInput.required = !isDate;
+    titleInput.placeholder = isPlace ? 'e.g. Big Bear Lake' : 'Option name';
+    titleLabel.innerHTML = isPlace ? 'Location Name <span class="required">*</span>' : 'Option Name <span class="required">*</span>';
+
     const mainName = document.getElementById('guestDisplayNameInput');
     const modalName = document.getElementById('guestSuggestDisplayName');
     if (mainName && modalName && !modalName.value) {

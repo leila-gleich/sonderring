@@ -317,78 +317,49 @@
     </div>
 
     <!-- ==========================================
-         GLOBAL CREATE POTENTIAL TRIP MODAL
+         GLOBAL CREATE POTENTIAL TRIP MODAL (NO POLL REQUIRED)
          ========================================== -->
     <div id="createPotentialTripModal" class="modal-backdrop">
-        <div class="modal-card modal-card-wide">
-            <div class="modal-header">
+        <div class="modal-card">
+            <div class="modal-header cp-modal-header">
                 <div>
-                    <h2 class="modal-title">📊 Create a Potential Trip Poll</h2>
-                    <p class="modal-subtitle">Poll friends (no account needed!) on dates, places, and dimensions before converting into a TripSpace.</p>
+                    <h2 class="modal-title">New Potential Trip</h2>
+                    <p class="modal-subtitle">Collect ideas first — you can create a poll whenever you're ready.</p>
                 </div>
-                <button type="button" class="modal-close" onclick="closeModal('createPotentialTripModal')">×</button>
+                <button type="button" class="cp-icon-close" onclick="closeModal('createPotentialTripModal')" aria-label="Close">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                </button>
             </div>
-            <form method="POST" action="{% url 'core:create_potential_trip' %}" class="modal-form">
+            <form method="POST" action="{% url 'core:create_potential_trip' %}" id="createPotentialTripForm" class="modal-form cp-poll-form">
                 {% csrf_token %}
+
                 <div class="form-group">
-                    <label class="form-label">Potential Trip Title <span class="required">*</span></label>
-                    <input type="text" name="title" class="form-control" placeholder="e.g. Mountain Weekend 26, Spring Ski Trip, Wine Country Getaway" required>
+                    <label class="form-label">Trip Name <span class="required">*</span></label>
+                    <input type="text" name="title" class="form-control cp-input" placeholder="e.g. Mountain Weekend" required>
                 </div>
 
                 <div class="form-group">
-                    <label class="form-label">Short Intro / Pitch (Optional)</label>
-                    <textarea name="description" class="form-control" rows="2" placeholder="e.g. Let's find a weekend and destination that works for the whole crew!"></textarea>
-                </div>
-
-                <div class="form-row">
-                    <div class="form-col">
-                        <label class="form-label">Cost per Night (Optional)</label>
-                        <input type="number" name="cost_per_night" step="0.01" min="0" class="form-control" placeholder="e.g. 250.00">
-                    </div>
-                    <div class="form-col">
-                        <label class="form-label">Total Cost (Optional)</label>
-                        <input type="number" name="total_cost" step="0.01" min="0" class="form-control" placeholder="e.g. 750.00">
+                    <label class="form-label">Date <span class="cp-optional-tag">(optional)</span></label>
+                    <div class="cp-date-pair">
+                        <input type="date" name="start_date" class="form-control cp-input" aria-label="Start date">
+                        <span class="cp-row-arrow" aria-hidden="true">→</span>
+                        <input type="date" name="end_date" class="form-control cp-input" aria-label="End date">
                     </div>
                 </div>
 
                 <div class="form-group">
-                    <label class="form-label">Additional Notes (Optional)</label>
-                    <input type="text" name="additional_notes" class="form-control" placeholder="e.g. Looking for a 4-bedroom cabin with a hot tub, split evenly by headcount">
+                    <label class="form-label">Place <span class="cp-optional-tag">(optional)</span></label>
+                    <input type="text" name="location" class="form-control cp-input" placeholder="e.g. Lake Arrowhead, CA">
                 </div>
 
                 <div class="form-group">
-                    <label class="form-label">Poll Sections &amp; Dimensions</label>
-                    <small class="form-hint" style="display:block; margin-bottom:0.5rem;">Choose what to vote on now—you can toggle any dimension (like Stay) on or off later once dates &amp; location are locked.</small>
-                    <div class="ptrip-checkbox-grid">
-                        <label class="ptrip-check-pill"><input type="checkbox" name="enable_dates" checked> <span>📅 Dates</span></label>
-                        <label class="ptrip-check-pill"><input type="checkbox" name="enable_places" checked> <span>📍 Places</span></label>
-                        <label class="ptrip-check-pill"><input type="checkbox" name="enable_constraints"> <span>⏱️ Length &amp; Travel Time</span></label>
-                        <label class="ptrip-check-pill"><input type="checkbox" name="enable_stay"> <span>🏨 Stay</span></label>
-                        <label class="ptrip-check-pill"><input type="checkbox" name="enable_move"> <span>✈️ Move</span></label>
-                        <label class="ptrip-check-pill"><input type="checkbox" name="enable_taste"> <span>🍽️ Taste</span></label>
-                        <label class="ptrip-check-pill"><input type="checkbox" name="enable_play"> <span>🎭 Play</span></label>
-                    </div>
+                    <label class="form-label">Description <span class="cp-optional-tag">(optional)</span></label>
+                    <textarea name="description" class="form-control cp-input" rows="2" placeholder="Optional trip overview or notes..."></textarea>
                 </div>
 
-                <div class="form-row">
-                    <div class="form-col">
-                        <label class="form-label">Initial Date Options (One per line, optional)</label>
-                        <textarea name="initial_dates" class="form-control" rows="3" placeholder="12/18 - 12/20&#10;1/15 - 1/18 (MLK Weekend)&#10;Later Jan - Feb"></textarea>
-                    </div>
-                    <div class="form-col">
-                        <label class="form-label">Initial Place Options (One per line, optional)</label>
-                        <textarea name="initial_places" class="form-control" rows="3" placeholder="Lake Arrowhead (1.5-2.5 hrs)&#10;Paso Robles (4-5 hrs)&#10;Ojai (1-2 hrs)"></textarea>
-                    </div>
-                </div>
-
-                <div class="ptrip-settings-inline">
-                    <label class="ptrip-inline-check"><input type="checkbox" name="allow_guest_options" checked> Allow guests to suggest their own options</label>
-                    <label class="ptrip-inline-check"><input type="checkbox" name="show_voter_names" checked> Show who voted for each option</label>
-                </div>
-
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" onclick="closeModal('createPotentialTripModal')">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Create Potential Trip Poll</button>
+                <div class="modal-footer cp-modal-footer">
+                    <button type="button" class="btn btn-ghost" onclick="closeModal('createPotentialTripModal')">Cancel</button>
+                    <button type="submit" class="btn btn-primary btn-modern">Create Potential Trip</button>
                 </div>
             </form>
         </div>
@@ -1113,6 +1084,324 @@
                 containerElement.textContent = 'Decryption Error';
             }
         }
+        // ==========================================
+        // Create / Edit Potential Trip Poll Helpers
+        // ==========================================
+        const CP_DAYS_OF_WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+        const CP_REMOVE_SVG = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>`;
+
+        function toggleCpSection(panelId, show) {
+            const panel = document.getElementById(panelId);
+            if (panel) panel.style.display = show ? 'block' : 'none';
+        }
+
+        function addCpDateRow(startVal = '', endVal = '', containerId = 'cpDateRows', optId = '') {
+            const container = document.getElementById(containerId);
+            if (!container) return;
+            const row = document.createElement('div');
+            row.className = 'cp-date-row cp-date-grid';
+            row.innerHTML = `
+                <input type="hidden" name="date_opt_id" value="${optId}">
+                <input type="date" name="date_start" class="form-control cp-input" value="${startVal}" aria-label="Start date">
+                <span class="cp-row-arrow" aria-hidden="true">→</span>
+                <input type="date" name="date_end" class="form-control cp-input" value="${endVal}" aria-label="End date">
+                <button type="button" class="cp-remove-btn" onclick="this.closest('.cp-date-row').remove()" title="Remove" aria-label="Remove date range">${CP_REMOVE_SVG}</button>
+            `;
+            const sInput = row.querySelector('input[name="date_start"]');
+            const eInput = row.querySelector('input[name="date_end"]');
+            if (startVal) eInput.min = startVal;
+            sInput.addEventListener('change', () => {
+                if (sInput.value) {
+                    eInput.min = sInput.value;
+                    if (eInput.value && eInput.value < sInput.value) eInput.value = sInput.value;
+                } else {
+                    eInput.removeAttribute('min');
+                }
+            });
+            container.appendChild(row);
+        }
+
+        function buildDaySelectHtml(name, selected) {
+            return `<select name="${name}" class="form-control cp-input cp-day-select">` +
+                CP_DAYS_OF_WEEK.map(d => `<option value="${d}" ${d === selected ? 'selected' : ''}>${d}</option>`).join('') +
+                `</select>`;
+        }
+
+        function addCpFlexRow(startDay = 'Fri', endDay = 'Sun', containerId = 'cpFlexRows', hintId = 'cpFlexCountHint') {
+            const container = document.getElementById(containerId);
+            if (!container) return;
+            const row = document.createElement('div');
+            row.className = 'cp-flex-row cp-flex-grid';
+            row.innerHTML = `
+                ${buildDaySelectHtml('flex_start', startDay)}
+                <span class="cp-row-arrow" aria-hidden="true">→</span>
+                ${buildDaySelectHtml('flex_end', endDay)}
+                <button type="button" class="cp-remove-btn" title="Remove" aria-label="Remove flexibility option">${CP_REMOVE_SVG}</button>
+            `;
+            row.querySelector('.cp-remove-btn').addEventListener('click', () => {
+                row.remove();
+                updateFlexCountHint(containerId, hintId);
+            });
+            row.querySelectorAll('select').forEach(sel => {
+                sel.addEventListener('change', () => updateFlexCountHint(containerId, hintId));
+            });
+            container.appendChild(row);
+            updateFlexCountHint(containerId, hintId);
+        }
+
+        function getUniqueFlexCount(containerId) {
+            const container = document.getElementById(containerId);
+            if (!container) return 0;
+            const seen = new Set();
+            container.querySelectorAll('.cp-flex-row').forEach(row => {
+                const s = row.querySelector('select[name="flex_start"]')?.value;
+                const e = row.querySelector('select[name="flex_end"]')?.value;
+                if (s && e) seen.add(`${s} – ${e}`);
+            });
+            return seen.size;
+        }
+
+        function updateFlexCountHint(containerId = 'cpFlexRows', hintId = 'cpFlexCountHint') {
+            const hint = document.getElementById(hintId);
+            if (!hint) return;
+            const count = getUniqueFlexCount(containerId);
+            if (count < 2) {
+                hint.textContent = `${count}/2 unique options — add at least 2`;
+                hint.classList.add('is-warning');
+            } else {
+                hint.textContent = `${count} options ready`;
+                hint.classList.remove('is-warning');
+            }
+        }
+
+        function toggleCpFlexibility(checked, containerId = 'cpFlexRows', panelId = 'cpFlexibilityPanel', hintId = 'cpFlexCountHint') {
+            toggleCpSection(panelId, checked);
+            const container = document.getElementById(containerId);
+            if (checked && container && container.children.length === 0) {
+                addCpFlexRow('Thu', 'Mon', containerId, hintId);
+                addCpFlexRow('Fri', 'Sun', containerId, hintId);
+            }
+            updateFlexCountHint(containerId, hintId);
+        }
+
+        function formatHalfHours(val) {
+            const num = parseFloat(val);
+            if (num === 0.5) return '30 min';
+            if (num === 1) return '1 hr';
+            return `${Number.isInteger(num) ? num : num.toFixed(1)} hrs`;
+        }
+
+        function getSliderOptionLabel(prefix) {
+            const startEl = document.getElementById(`${prefix}SliderStart`);
+            const endEl = document.getElementById(`${prefix}SliderEnd`);
+            const rangeToggle = document.getElementById(`${prefix}SliderRangeToggle`);
+            const plusToggle = document.getElementById(`${prefix}SliderPlusToggle`);
+            if (!endEl) return '1.5 hrs';
+
+            const endVal = parseFloat(endEl.value);
+            const isRange = rangeToggle && rangeToggle.checked;
+            const isPlus = plusToggle && plusToggle.checked;
+
+            if (isPlus) {
+                if (endVal === 0.5) return '30+ min';
+                return `${Number.isInteger(endVal) ? endVal : endVal.toFixed(1)}+ hrs`;
+            }
+            if (isRange && startEl) {
+                let startVal = parseFloat(startEl.value);
+                if (startVal >= endVal) {
+                    startVal = Math.max(0.5, endVal - 0.5);
+                    startEl.value = startVal;
+                }
+                const sStr = Number.isInteger(startVal) ? String(startVal) : startVal.toFixed(1);
+                const eStr = Number.isInteger(endVal) ? String(endVal) : endVal.toFixed(1);
+                return `${sStr}–${eStr} hrs`;
+            }
+            return `Up to ${formatHalfHours(endVal)}`;
+        }
+
+        function updateCpTransportSlider(prefix) {
+            const startWrap = document.getElementById(`${prefix}SliderStartWrap`);
+            const startEl = document.getElementById(`${prefix}SliderStart`);
+            const endEl = document.getElementById(`${prefix}SliderEnd`);
+            const endLabel = document.getElementById(`${prefix}SliderEndLabel`);
+            const rangeToggle = document.getElementById(`${prefix}SliderRangeToggle`);
+            const plusToggle = document.getElementById(`${prefix}SliderPlusToggle`);
+            const previewEl = document.getElementById(`${prefix}SliderPreview`);
+            if (!endEl || !previewEl) return;
+
+            if (plusToggle && plusToggle.checked && rangeToggle) {
+                rangeToggle.checked = false;
+            }
+            const isRange = rangeToggle && rangeToggle.checked;
+            if (startWrap) startWrap.style.display = isRange ? 'flex' : 'none';
+            if (endLabel) endLabel.textContent = isRange ? 'To' : (plusToggle && plusToggle.checked ? 'Min' : 'Max');
+
+            if (isRange && startEl) {
+                if (parseFloat(endEl.value) <= 0.5) endEl.value = '1';
+                if (parseFloat(startEl.value) >= parseFloat(endEl.value)) {
+                    startEl.value = String(Math.max(0.5, parseFloat(endEl.value) - 0.5));
+                }
+            }
+            previewEl.textContent = getSliderOptionLabel(prefix);
+        }
+
+        function setCpTransportMode(mode, prefix = 'cp') {
+            const modeInput = document.getElementById(`${prefix}TransportModeInput`);
+            const stdView = document.getElementById(`${prefix}TransportStandardView`);
+            const custView = document.getElementById(`${prefix}TransportCustomView`);
+            if (modeInput) modeInput.value = mode;
+            if (stdView) stdView.style.display = mode === 'STANDARD' ? 'flex' : 'none';
+            if (custView) custView.style.display = mode === 'CUSTOM' ? 'block' : 'none';
+
+            const panel = modeInput ? modeInput.closest('.cp-section-body') : null;
+            if (panel) {
+                panel.querySelectorAll('.cp-mode-tab').forEach(btn => {
+                    btn.classList.toggle('active', btn.dataset.mode === mode);
+                });
+            }
+            if (mode === 'CUSTOM') updateCpTransportSlider(prefix);
+        }
+
+        function addCpCustomTransportOption(prefix = 'cp', explicitLabel = null) {
+            const chipsBox = document.getElementById(`${prefix}CustomTransportChips`);
+            const errBox = document.getElementById(`${prefix}TransportError`);
+            if (!chipsBox) return;
+            const label = (explicitLabel || getSliderOptionLabel(prefix)).trim();
+            if (!label) return;
+
+            const existing = Array.from(chipsBox.querySelectorAll('input[name="custom_transport_options"]')).map(i => i.value);
+            if (existing.includes(label)) return;
+
+            const chip = document.createElement('span');
+            chip.className = 'cp-chip cp-chip-removable';
+            const textNode = document.createElement('span');
+            textNode.textContent = label;
+            const hidden = document.createElement('input');
+            hidden.type = 'hidden';
+            hidden.name = 'custom_transport_options';
+            hidden.value = label;
+            const rm = document.createElement('button');
+            rm.type = 'button';
+            rm.className = 'cp-chip-x';
+            rm.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>`;
+            rm.title = 'Remove option';
+            rm.addEventListener('click', () => chip.remove());
+
+            chip.appendChild(textNode);
+            chip.appendChild(hidden);
+            chip.appendChild(rm);
+            chipsBox.appendChild(chip);
+            if (errBox) errBox.style.display = 'none';
+        }
+
+        function addCpPlaceRow(titleVal = '', containerId = 'cpPlaceRows', optId = '') {
+            const container = document.getElementById(containerId);
+            if (!container) return;
+            const idx = container.children.length + 1;
+            const row = document.createElement('div');
+            row.className = 'cp-place-row';
+            row.innerHTML = `
+                <input type="hidden" name="place_opt_id" value="${optId}">
+                <input type="text" name="place_title" class="form-control cp-input" value="${String(titleVal).replace(/"/g, '&quot;')}" placeholder="Location ${idx} (e.g. Lake Arrowhead)">
+                <button type="button" class="cp-remove-btn" onclick="this.closest('.cp-place-row').remove()" title="Remove" aria-label="Remove location">${CP_REMOVE_SVG}</button>
+            `;
+            container.appendChild(row);
+        }
+
+        function validateCreatePollForm(e, prefix = 'cp') {
+            const form = e.target;
+            const dateErr = document.getElementById(`${prefix}DateError`);
+            const flexErr = document.getElementById(`${prefix}FlexError`);
+            const ttErr = document.getElementById(`${prefix}TransportError`);
+            const emptyErr = document.getElementById(`${prefix}PollEmptyError`);
+            if (dateErr) dateErr.style.display = 'none';
+            if (flexErr) flexErr.style.display = 'none';
+            if (ttErr) ttErr.style.display = 'none';
+            if (emptyErr) emptyErr.style.display = 'none';
+
+            const anySection =
+                document.getElementById(`${prefix}EnableDates`)?.checked ||
+                document.getElementById(`${prefix}EnableFlex`)?.checked ||
+                document.getElementById(`${prefix}EnableTransport`)?.checked ||
+                document.getElementById(`${prefix}EnablePlaces`)?.checked;
+            const anyIdeas = form
+                ? form.querySelectorAll('input[name="selected_option_ids"]:checked').length > 0
+                : document.querySelectorAll('input[name="selected_option_ids"]:checked').length > 0;
+            const isLegacyEdit = (prefix === 'ep' && document.getElementById('epIsLegacyInput')?.value === '1');
+            if (!isLegacyEdit && !anySection && !anyIdeas) {
+                if (emptyErr) {
+                    emptyErr.textContent = 'Select at least one poll question or at least one trip idea to include on this poll.';
+                    emptyErr.style.display = 'block';
+                }
+                e.preventDefault();
+                return false;
+            }
+
+            // Validate date range rows
+            if (document.getElementById(`${prefix}EnableDates`)?.checked) {
+                const rows = document.querySelectorAll(`#${prefix}DateRows .cp-date-row`);
+                for (const r of rows) {
+                    const s = r.querySelector('input[name="date_start"]')?.value.trim();
+                    const en = r.querySelector('input[name="date_end"]')?.value.trim();
+                    if ((s || en) && (!s || !en)) {
+                        if (dateErr) {
+                            dateErr.textContent = 'Each date option requires both a start date and an end date.';
+                            dateErr.style.display = 'block';
+                        }
+                        e.preventDefault();
+                        return false;
+                    }
+                    if (s && en && en < s) {
+                        if (dateErr) {
+                            dateErr.textContent = 'End date cannot be before start date.';
+                            dateErr.style.display = 'block';
+                        }
+                        e.preventDefault();
+                        return false;
+                    }
+                }
+            }
+
+            // Validate flexibility min 2 options
+            if (document.getElementById(`${prefix}EnableFlex`)?.checked) {
+                if (getUniqueFlexCount(`${prefix}FlexRows`) < 2) {
+                    if (flexErr) {
+                        flexErr.textContent = 'Please add at least 2 distinct flexibility day ranges (or uncheck Flexibility).';
+                        flexErr.style.display = 'block';
+                    }
+                    e.preventDefault();
+                    return false;
+                }
+            }
+
+            // Validate custom transport time has at least 1 option
+            if (document.getElementById(`${prefix}EnableTransport`)?.checked &&
+                document.getElementById(`${prefix}TransportModeInput`)?.value === 'CUSTOM') {
+                const customCount = document.querySelectorAll(`#${prefix}CustomTransportChips input[name="custom_transport_options"]`).length;
+                if (customCount < 1) {
+                    if (ttErr) {
+                        ttErr.textContent = 'Use the slider and click "+ Add" to add at least one custom transport time option.';
+                        ttErr.style.display = 'block';
+                    }
+                    e.preventDefault();
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            const cpDates = document.getElementById('cpDateRows');
+            if (cpDates && cpDates.children.length === 0) {
+                addCpDateRow();
+                addCpDateRow();
+            }
+            const cpPlaces = document.getElementById('cpPlaceRows');
+            if (cpPlaces && cpPlaces.children.length === 0) {
+                addCpPlaceRow();
+                addCpPlaceRow();
+            }
+        });
     </script>
     {% block extra_js %}{% endblock %}
 </body>

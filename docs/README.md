@@ -40,6 +40,7 @@ All design specifications, data models, and features in Sonderring strictly adhe
 
 * **[`fundamental-documentation/`](fundamental-documentation/README.md)**:
   * [`stay-time-attributes-architecture.md`](fundamental-documentation/stay-time-attributes-architecture.md) — Stay dimension check-in/out time extensibility, `DateTimeField` preservation, and UI input separation.
+  * [`gcp-deployment-guide.md`](fundamental-documentation/gcp-deployment-guide.md) — Step-by-step all-Google-Cloud deployment guide (Cloud Run, Cloud SQL, Cloud Storage, Secret Manager, Cloud Build, custom domain HTTPS, and Google OAuth).
 * **[`seed-trips/`](seed-trips/README.md)**:
   * Canonical markdown representations of real-world travel trips (`26-09-Malticilia.md`, `26-10-Iceland.md`, `21-12-Asheville.md`, `Japan.md`, etc.) bidirectionally synchronized with PostgreSQL.
 * **[`tripspace-nomenclature.svg`](tripspace-nomenclature.svg)**:

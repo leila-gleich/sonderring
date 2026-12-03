@@ -69,12 +69,18 @@ urlpatterns = [
     path('items/<str:item_type>/<uuid:item_id>/toggle-status/', views.toggle_item_status_view, name='toggle_status'),
     path('items/<str:item_type>/<uuid:item_id>/reveal-code/', views.reveal_confirmation_code_view, name='reveal_code'),
 
-    # Potential Trips (Pre-Trip Polling & Consensus Module)
+    # Potential Trips (Pre-Trip Ideas, Specific Polls & Consensus Module)
     path('potential-trips/', potential_views.potential_trips_list_view, name='potential_trips_list'),
     path('potential-trips/create/', potential_views.create_potential_trip_view, name='create_potential_trip'),
     path('potential-trips/<uuid:ptrip_id>/', potential_views.potential_trip_workspace_view, name='potential_trip_workspace'),
     path('potential-trips/<uuid:ptrip_id>/edit/', potential_views.edit_potential_trip_view, name='edit_potential_trip'),
     path('potential-trips/<uuid:ptrip_id>/toggle-section/', potential_views.toggle_potential_trip_section_view, name='toggle_potential_trip_section'),
+    path('potential-trips/<uuid:ptrip_id>/polls/create/', potential_views.create_trip_poll_view, name='create_trip_poll'),
+    path('potential-trips/<uuid:ptrip_id>/polls/<uuid:poll_id>/edit/', potential_views.edit_trip_poll_view, name='edit_trip_poll'),
+    path('potential-trips/<uuid:ptrip_id>/polls/<uuid:poll_id>/toggle/', potential_views.toggle_trip_poll_status_view, name='toggle_trip_poll_status'),
+    path('potential-trips/<uuid:ptrip_id>/polls/<uuid:poll_id>/delete/', potential_views.delete_trip_poll_view, name='delete_trip_poll'),
+    path('potential-trips/<uuid:ptrip_id>/legacy-poll/edit/', potential_views.edit_legacy_poll_view, name='edit_legacy_poll'),
+    path('potential-trips/<uuid:ptrip_id>/legacy-poll/delete/', potential_views.delete_legacy_poll_view, name='delete_legacy_poll'),
     path('potential-trips/<uuid:ptrip_id>/options/add/', potential_views.add_poll_option_view, name='add_poll_option'),
     path('potential-trips/<uuid:ptrip_id>/options/<uuid:option_id>/edit/', potential_views.edit_poll_option_view, name='edit_poll_option'),
     path('potential-trips/<uuid:ptrip_id>/options/<uuid:option_id>/delete/', potential_views.delete_poll_option_view, name='delete_poll_option'),

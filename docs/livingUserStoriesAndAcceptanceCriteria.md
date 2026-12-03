@@ -355,29 +355,31 @@
 
 ---
 
-## Epic 12: Potential Trips Module (Pre-Trip Polling, Dimension Voting & TripSpace Conversion)
+## Epic 12: Potential Trips Module (Ideas, Specific Polls & TripSpace Conversion)
 
-### US-PT-01: Modular Potential Trip Poll with Costs & Notes
+### US-PT-01: Poll-Optional Potential Trips, Vertical Ideas & Specific Poll Builder
 **As a** trip organizer,  
-**I want to** create a dedicated Potential Trip poll with candidate dates and places, optional `cost_per_night`, `total_cost`, and plain-text `additional_notes`, and toggleable Sonderring dimensions (`Stay`, `Move`, `Taste`, `Play`),  
-**So that** my group can first align on when and where to go, then seamlessly vote on lodging and trip ideas on the same link without cluttering active TripSpaces.
+**I want to** create a Potential Trip with just a required name (and optional date, place, and description) without immediately creating a poll, add Stay/Move/Taste/Play ideas vertically via an "Add ideas" menu, and then create one or more specific polls selecting which added ideas and survey questions to include,  
+**So that** I can collect concrete options (like Airbnb stays with links and details) first and let friends upvote/downvote or vote on availability/locations on demand.
 
 #### Acceptance Criteria
-- **AC-PT-01.1**: `PotentialTrip` is modeled independently from `Trip` (`potential_trips` table) with a unique capability `share_token` and optional `cost_per_night`, `total_cost`, and `additional_notes` fields.
-- **AC-PT-01.2**: Organizers can toggle `enable_dates`, `enable_places`, `enable_constraints`, `enable_stay`, `enable_move`, `enable_taste`, and `enable_play` at creation or anytime afterward.
-- **AC-PT-01.3**: Each `PollOption` supports optional `cost_per_night`, `total_cost`, `additional_notes` (plain text), `link`, `location`, `subtitle`, and structured `start_date`/`end_date` (for Dates).
-- **AC-PT-01.4**: Organizers can lock winning `DATE` and `PLACE` options in-place (`status = 'DATES_LOCKED'`) and enable `Stay` as the guided next step on the same shareable link.
+- **AC-PT-01.1**: Creating a `PotentialTrip` requires only `title` (Trip Name) and supports optional `start_date`/`end_date`, `location` (Place), and `description`, with no poll created until the organizer clicks `+ Create Poll`.
+- **AC-PT-01.2**: On the Potential Trip page, there are no dimension tabs or empty section placeholders: when no ideas exist, only an **`Add ideas`** button with a dropdown (`Stay`, `Move`, `Taste`, `Play`) appears; once ideas are added (e.g., a Stay with title, Airbnb/listing link, costs, and details), only populated dimensions render vertically on the main page.
+- **AC-PT-01.3**: Specific polls (`TripPoll`, each with its own `share_token`) are created from the Potential Trip page. The Create Poll modal does **not** include generic Stay/Move/Taste/Play section checkboxes; instead, organizers select specific added ideas (`selected_options`) to include alongside optional Mountain Weekend poll questions (`Availability`, `Flexibility`, `Max Transport Time`, `Locations`).
+- **AC-PT-01.4**: Availability (`DATE`) options strictly require a `start_date` and `end_date` (`end_date >= start_date`) with no optional title or other fields; Flexibility options place start and end day of week side by side (`flexibility_options`, defaulting to 2 options with `+` to add more, requiring at least 2 unique options); Max Transport Time offers **Standard Options** (`1–2 hrs`, `2–3 hrs`, `3–4 hrs`, `4+ hrs`) or **Custom** with a 30-minute increment slider; Locations default to 2 name-only inputs with `+` to add more.
+- **AC-PT-01.5**: Polls support full **CRUD** (Create, Read, Update, Delete) for both `TripPoll` instances and legacy inline polls: organizers can edit poll title, description, selected ideas, questions, date ranges, locations (updating kept options in-place to preserve existing votes), flexibility, transport time, and guest toggles (`allow_guest_options`, `show_voter_names`), close/reopen polls, delete polls without deleting saved trip ideas, and lock winning `DATE` and `PLACE` options (`status = 'DATES_LOCKED'`).
 
-### US-PT-02: Zero-Signup Guest Voting, Comments & Suggestions
-**As a** non-user friend invited to a potential trip,  
-**I want to** open a shareable poll link (`/plan/<share_token>/`) to vote on dates, places, and enabled dimensions (upvote/downvote), leave comments, and optionally suggest options without creating an account,  
-**So that** everyone in the group chat can participate effortlessly from their phone.
+### US-PT-02: Zero-Signup Compact Guest Poll View
+**As a** non-user friend invited to a potential trip poll,  
+**I want to** open a compact shareable poll link (`/plan/<share_token>/`) formatted like the Mountain Weekend form with an optional name and no email input,  
+**So that** I can upvote/downvote selected Stay/Move/Taste/Play ideas (with links and details) and submit availability, flexibility, transport tolerance, and location preferences effortlessly in one screen.
 
 #### Acceptance Criteria
-- **AC-PT-02.1**: `/plan/<share_token>/` is publicly accessible without login and uses a signed `HttpOnly` cookie (`edit_token`) so returning guests can update votes without duplicate participant entries.
-- **AC-PT-02.2**: Voting controls match each decision type: Dates (`WORKS`/`MAYBE`/`CANT`), Places (`LOVE`/`INTERESTED`/`MAYBE`/`PASS`), and Dimensions (`UP`/`DOWN`).
-- **AC-PT-02.3**: Guests can post per-option and general poll comments, and suggest new options (including `cost_per_night`, `total_cost`, and `additional_notes`) when `allow_guest_options` is enabled.
-- **AC-PT-02.4**: Only the organizer (`created_by`) can edit poll settings, toggle sections, lock winners, delete options, or convert the poll.
+- **AC-PT-02.1**: `/plan/<share_token>/` resolves both specific `TripPoll` links and legacy `PotentialTrip` links without login, asks only for an optional `display_name` (no email input), and persists a signed `HttpOnly` cookie (`edit_token`) scoped per poll for updating responses.
+- **AC-PT-02.2**: Selected trip ideas (`Stay`, `Move`, `Taste`, `Play`) display their title, link (`Open Link ↗`), location, cost chips, and notes with compact 👍 Upvote / 👎 Downvote controls and option comments; votes roll up onto both the poll card and the Potential Trip page.
+- **AC-PT-02.3**: Availability renders as a compact radio-button grid (`That could work`, `Depends`, `100% Cannot`) with a required selection for each date row (enforced client-side and server-side).
+- **AC-PT-02.4**: Flexibility renders as a multi-select dropdown checkbox control (`flexibility_selections`), Max Transport Time renders as a dropdown of standard or custom options, and Locations renders as an optional compact checkbox grid (`Yes please!`, `Definitely interested`, `Depends`, `Definitely no`) supporting multi-checkbox selection per row.
+- **AC-PT-02.5**: Guests can suggest new options when `allow_guest_options` is enabled and post comments; only the organizer (`created_by`) can edit trip/poll settings, toggle/delete polls, lock winners, delete options, or convert the Potential Trip.
 
 ### US-PT-03: Convert Potential Trip into a TripSpace
 **As a** trip organizer,  

@@ -1,71 +1,73 @@
 {% extends 'base.html' %}
 
-{% block title %}{{ ptrip.title }} — Potential Trip Poll{% endblock %}
+{% block title %}{{ ptrip.title }} — Potential Trip{% endblock %}
 
 {% block content %}
-<div class="ptrip-workspace-shell">
+<div class="ptrip-workspace-shell ptrip-compact-shell">
     <!-- ==========================================
-         WORKSPACE HEADER & SHARE LINK BAR
+         POTENTIAL TRIP HEADER
          ========================================== -->
-    <div class="ptrip-hero-card">
+    <div class="ptrip-hero-card ptrip-hero-compact">
         <div class="ptrip-hero-top">
             <div>
                 <div class="ptrip-breadcrumb">
                     <a href="{% url 'core:potential_trips_list' %}">← Potential Trips</a>
-                    <span class="status-pill ptrip-status-{{ ptrip.status|lower }}">{{ ptrip.get_status_display }}</span>
-                    <span class="ptrip-respondent-pill">👥 {{ participant_count }} Respondent{{ participant_count|pluralize }}</span>
+                    {% if ptrip.status == 'CONVERTED' %}
+                    <span class="status-pill ptrip-status-converted">Converted to TripSpace</span>
+                    {% elif has_polls %}
+                    <span class="status-pill ptrip-status-polling">{{ polls_data|length }} Poll{{ polls_data|length|pluralize }}</span>
+                    {% else %}
+                    <span class="status-pill ptrip-status-polling">Planning</span>
+                    {% endif %}
                 </div>
                 <h1 class="ptrip-hero-title">{{ ptrip.title }}</h1>
+
+                {% if ptrip.location or ptrip.formatted_dates or ptrip.locked_place_option or ptrip.locked_date_option %}
+                <div class="ptrip-header-meta-row">
+                    {% if ptrip.locked_place_option %}
+                    <span class="ptrip-meta-pill">🔒 {{ ptrip.locked_place_option.title }}</span>
+                    {% elif ptrip.location %}
+                    <span class="ptrip-meta-pill">📍 {{ ptrip.location }}</span>
+                    {% endif %}
+
+                    {% if ptrip.locked_date_option %}
+                    <span class="ptrip-meta-pill">🔒 {{ ptrip.locked_date_option.title }}</span>
+                    {% elif ptrip.formatted_dates %}
+                    <span class="ptrip-meta-pill">📅 {{ ptrip.formatted_dates }}</span>
+                    {% endif %}
+                </div>
+                {% endif %}
+
                 {% if ptrip.description %}
                 <p class="ptrip-hero-desc">{{ ptrip.description }}</p>
                 {% endif %}
             </div>
 
             <div class="ptrip-hero-actions">
-                <button type="button" class="btn btn-outline btn-sm" onclick="openModal('editPollModal')">⚙️ Poll Settings</button>
-                <a href="{% url 'core:public_poll' ptrip.share_token %}" target="_blank" class="btn btn-outline btn-sm">👀 Open Guest Poll ↗</a>
-                {% if ptrip.converted_trip %}
-                <a href="{% url 'core:trip_workspace' ptrip.converted_trip.id %}" class="btn btn-primary btn-sm">🚀 Open TripSpace ↗</a>
-                {% else %}
-                <button type="button" class="btn btn-primary btn-sm" onclick="openModal('convertTripModal')">🚀 Convert to TripSpace</button>
+                <button type="button" class="btn btn-outline btn-sm" onclick="openModal('editTripModal')">Edit Trip</button>
+                {% if ptrip.status != 'CONVERTED' %}
+                <button type="button" class="btn btn-primary btn-sm btn-modern" onclick="openCreatePollModal()">+ Create Poll</button>
+                <button type="button" class="btn btn-outline btn-sm" onclick="openModal('convertTripModal')">🚀 Convert to TripSpace</button>
+                {% elif ptrip.converted_trip %}
+                <a href="{% url 'core:trip_workspace' ptrip.converted_trip.id %}" class="btn btn-primary btn-sm btn-modern">🚀 Open TripSpace ↗</a>
                 {% endif %}
             </div>
         </div>
 
-        <!-- Poll-Level Cost per Night, Total Cost & Additional Notes -->
         {% if cost_per_night_fmt or total_cost_fmt or ptrip.additional_notes %}
         <div class="ptrip-meta-summary">
-            {% if cost_per_night_fmt %}
-            <span class="ptrip-cost-chip">🌙 Est. {{ cost_per_night_fmt }} / night</span>
-            {% endif %}
-            {% if total_cost_fmt %}
-            <span class="ptrip-cost-chip">💵 Est. {{ total_cost_fmt }} total</span>
-            {% endif %}
+            {% if cost_per_night_fmt %}<span class="ptrip-cost-chip">🌙 Est. {{ cost_per_night_fmt }} / night</span>{% endif %}
+            {% if total_cost_fmt %}<span class="ptrip-cost-chip">💵 Est. {{ total_cost_fmt }} total</span>{% endif %}
             {% if ptrip.additional_notes %}
-            <div class="ptrip-notes-box">
-                <strong>📝 Additional Notes:</strong> {{ ptrip.additional_notes }}
-            </div>
+            <div class="ptrip-notes-box"><strong>Notes:</strong> {{ ptrip.additional_notes }}</div>
             {% endif %}
         </div>
         {% endif %}
 
-        <!-- Shareable Non-User Poll Link -->
-        <div class="ptrip-share-bar">
-            <div class="ptrip-share-label">
-                <strong>🔗 Shareable Poll Link</strong>
-                <span class="text-muted">Anyone with this link can vote &amp; comment—no Sonderring account required.</span>
-            </div>
-            <div class="ptrip-share-input-group">
-                <input type="text" id="publicPollShareInput" class="form-control ptrip-share-input" value="{{ public_poll_url }}" readonly onclick="this.select();">
-                <button type="button" class="btn btn-primary btn-sm" onclick="copyShareUrl(this)">Copy Link</button>
-            </div>
-        </div>
-
-        <!-- Locked Selections Bar (Stage 1 -> Stage 2) -->
         {% if ptrip.locked_date_option or ptrip.locked_place_option %}
         <div class="ptrip-locked-banner">
             <div class="ptrip-locked-items">
-                <span class="ptrip-locked-label">🔒 Confirmed So Far:</span>
+                <span class="ptrip-locked-label">🔒 Confirmed:</span>
                 {% if ptrip.locked_date_option %}
                 <span class="ptrip-locked-pill">
                     📅 {{ ptrip.locked_date_option.title }}
@@ -93,358 +95,82 @@
                 </span>
                 {% endif %}
             </div>
-            {% if not ptrip.enable_stay and ptrip.status != 'CONVERTED' %}
-            <form method="POST" action="{% url 'core:toggle_potential_trip_section' ptrip.id %}">
-                {% csrf_token %}
-                <input type="hidden" name="section" value="stay">
-                <input type="hidden" name="enabled" value="1">
-                <button type="submit" class="btn btn-primary btn-sm">Next Step: Enable 🏨 Stay Poll ➔</button>
-            </form>
-            {% endif %}
         </div>
         {% endif %}
     </div>
 
     <!-- ==========================================
-         MODULAR DIMENSION & SECTION TOGGLE BAR
+         IDEAS AREA (NO TABS — ONLY "ADD IDEAS" BUTTON IF EMPTY; VERTICAL SECTIONS WHEN ADDED)
          ========================================== -->
-    <div class="ptrip-toggles-bar">
-        <span class="ptrip-toggles-title">Active Poll Sections:</span>
-        <div class="ptrip-toggles-list">
-            <form method="POST" action="{% url 'core:toggle_potential_trip_section' ptrip.id %}" style="display:inline;">
-                {% csrf_token %}
-                <input type="hidden" name="section" value="dates">
-                <button type="submit" class="ptrip-toggle-pill {% if ptrip.enable_dates %}active{% endif %}">
-                    📅 Dates {% if ptrip.enable_dates %}✓{% else %}+{% endif %}
+    <div class="ptrip-ideas-bar">
+        <div class="add-ideas-dropdown-wrapper" id="addIdeasDropdownWrapper">
+            <button type="button" class="btn btn-primary btn-modern add-ideas-btn" onclick="toggleAddIdeasDropdown(event)" aria-expanded="false" id="addIdeasBtn">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                <span>Add ideas</span>
+                <span class="add-ideas-caret">▾</span>
+            </button>
+            <div class="add-ideas-dropdown-menu" id="addIdeasDropdownMenu">
+                <button type="button" class="add-ideas-menu-item" onclick="selectAddIdea('STAY')">
+                    <span class="add-ideas-icon">🏨</span>
+                    <span class="add-ideas-text">
+                        <strong>Stay</strong>
+                        <small>Airbnb, cabin, hotel link &amp; details</small>
+                    </span>
                 </button>
-            </form>
-            <form method="POST" action="{% url 'core:toggle_potential_trip_section' ptrip.id %}" style="display:inline;">
-                {% csrf_token %}
-                <input type="hidden" name="section" value="places">
-                <button type="submit" class="ptrip-toggle-pill {% if ptrip.enable_places %}active{% endif %}">
-                    📍 Places {% if ptrip.enable_places %}✓{% else %}+{% endif %}
+                <button type="button" class="add-ideas-menu-item" onclick="selectAddIdea('MOVE')">
+                    <span class="add-ideas-icon">✈️</span>
+                    <span class="add-ideas-text">
+                        <strong>Move</strong>
+                        <small>Flights, carpool, train options</small>
+                    </span>
                 </button>
-            </form>
-            <form method="POST" action="{% url 'core:toggle_potential_trip_section' ptrip.id %}" style="display:inline;">
-                {% csrf_token %}
-                <input type="hidden" name="section" value="constraints">
-                <button type="submit" class="ptrip-toggle-pill {% if ptrip.enable_constraints %}active{% endif %}">
-                    ⏱️ Constraints {% if ptrip.enable_constraints %}✓{% else %}+{% endif %}
+                <button type="button" class="add-ideas-menu-item" onclick="selectAddIdea('TASTE')">
+                    <span class="add-ideas-icon">🍽️</span>
+                    <span class="add-ideas-text">
+                        <strong>Taste</strong>
+                        <small>Restaurants, wineries, cafés</small>
+                    </span>
                 </button>
-            </form>
-            <span class="ptrip-toggles-divider">|</span>
-            {% for dim in dimension_sections %}
-            <form method="POST" action="{% url 'core:toggle_potential_trip_section' ptrip.id %}" style="display:inline;">
-                {% csrf_token %}
-                <input type="hidden" name="section" value="{{ dim.slug }}">
-                <button type="submit" class="ptrip-toggle-pill {% if dim.enabled %}active{% endif %}">
-                    {{ dim.icon }} {{ dim.short_label }} {% if dim.enabled %}✓{% else %}+{% endif %}
+                <button type="button" class="add-ideas-menu-item" onclick="selectAddIdea('PLAY')">
+                    <span class="add-ideas-icon">🎭</span>
+                    <span class="add-ideas-text">
+                        <strong>Play</strong>
+                        <small>Hikes, tours, group activities</small>
+                    </span>
                 </button>
-            </form>
-            {% endfor %}
+            </div>
         </div>
     </div>
 
-    <!-- ==========================================
-         STAGE 1: POTENTIAL DATES & POTENTIAL PLACES
-         ========================================== -->
-    {% if ptrip.enable_dates or ptrip.enable_places %}
-    <div class="ptrip-two-col-grid">
-        <!-- POTENTIAL DATES -->
-        {% if ptrip.enable_dates %}
-        <section id="section-dates" class="ptrip-section-card">
-            <div class="ptrip-section-header">
-                <div>
-                    <h2 class="ptrip-section-title">📅 Potential Dates</h2>
-                    <p class="ptrip-section-sub">Guests vote Works / Maybe / Can't</p>
-                </div>
-                <button type="button" class="btn btn-primary btn-sm" onclick="openAddOptionModal('DATE')">+ Add Date</button>
-            </div>
-
-            {% if date_options %}
-            <div class="ptrip-options-stack">
-                {% for opt in date_options %}
-                <div id="option-{{ opt.id }}" class="ptrip-option-card {% if opt.is_locked %}is-locked{% endif %} {% if opt.is_best_fit %}is-best-fit{% endif %}">
-                    <div class="ptrip-option-top">
-                        <div>
-                            <div class="ptrip-option-badges">
-                                {% if opt.is_locked %}<span class="ptrip-badge badge-locked">🔒 Locked Date</span>{% endif %}
-                                {% if opt.is_best_fit %}<span class="ptrip-badge badge-best">🏆 Best Fit{% if opt.zero_veto %} (0 Can't){% endif %}</span>{% endif %}
-                                {% if opt.added_by_label %}<span class="ptrip-badge badge-muted">by {{ opt.added_by_label }}</span>{% endif %}
-                            </div>
-                            <h3 class="ptrip-option-title">{{ opt.title }}</h3>
-                            {% if opt.formatted_dates %}<div class="ptrip-option-sub">📆 {{ opt.formatted_dates }}</div>{% endif %}
-                            {% if opt.subtitle %}<div class="ptrip-option-sub">{{ opt.subtitle }}</div>{% endif %}
-                        </div>
-                        <div class="ptrip-option-actions">
-                            {% if ptrip.status != 'CONVERTED' %}
-                            <form method="POST" action="{% url 'core:lock_potential_trip_selection' ptrip.id %}" style="display:inline;">
-                                {% csrf_token %}
-                                <input type="hidden" name="target" value="DATE">
-                                <input type="hidden" name="option_id" value="{{ opt.id }}">
-                                <input type="hidden" name="action" value="{% if opt.is_locked %}unlock{% else %}lock{% endif %}">
-                                <button type="submit" class="btn btn-xs {% if opt.is_locked %}btn-secondary{% else %}btn-outline{% endif %}">
-                                    {% if opt.is_locked %}Unlock{% else %}🔒 Lock{% endif %}
-                                </button>
-                            </form>
-                            {% endif %}
-                            <button type="button" class="btn btn-xs btn-outline"
-                                onclick="openEditOptionModal(this)"
-                                data-id="{{ opt.id }}"
-                                data-section="DATE"
-                                data-title="{{ opt.title }}"
-                                data-subtitle="{{ opt.subtitle|default:'' }}"
-                                data-subtype="{{ opt.item_subtype|default:'' }}"
-                                data-start-date="{{ opt.start_date|date:'Y-m-d'|default:'' }}"
-                                data-end-date="{{ opt.end_date|date:'Y-m-d'|default:'' }}"
-                                data-location="{{ opt.location|default:'' }}"
-                                data-link="{{ opt.link|default:'' }}"
-                                data-cost-per-night="{{ opt.cost_per_night|default:'' }}"
-                                data-total-cost="{{ opt.total_cost|default:'' }}"
-                                data-additional-notes="{{ opt.additional_notes|default:'' }}">Edit</button>
-                            <form method="POST" action="{% url 'core:delete_poll_option' ptrip.id opt.id %}" style="display:inline;" onsubmit="return confirm('Remove this date option?');">
-                                {% csrf_token %}
-                                <button type="submit" class="btn btn-xs btn-danger-outline">×</button>
-                            </form>
-                        </div>
-                    </div>
-
-                    {% if opt.cost_per_night_fmt or opt.total_cost_fmt or opt.additional_notes %}
-                    <div class="ptrip-option-details">
-                        {% if opt.cost_per_night_fmt %}<span class="ptrip-cost-chip">🌙 {{ opt.cost_per_night_fmt }}/night</span>{% endif %}
-                        {% if opt.total_cost_fmt %}<span class="ptrip-cost-chip">💵 {{ opt.total_cost_fmt }} total</span>{% endif %}
-                        {% if opt.additional_notes %}<p class="ptrip-option-notes">📝 {{ opt.additional_notes }}</p>{% endif %}
-                    </div>
-                    {% endif %}
-
-                    <div class="ptrip-tally-row">
-                        <span class="tally-pill tally-green">✅ Works: <strong>{{ opt.works_count }}</strong></span>
-                        <span class="tally-pill tally-amber">🟡 Maybe: <strong>{{ opt.maybe_count }}</strong></span>
-                        <span class="tally-pill tally-red">❌ Can't: <strong>{{ opt.cant_count }}</strong></span>
-                    </div>
-
-                    {% if opt.voters_by_value %}
-                    <div class="ptrip-voters-breakdown">
-                        {% if opt.voters_by_value.WORKS %}<div><span class="voter-tag-green">Works:</span> {{ opt.voters_by_value.WORKS|join:", " }}</div>{% endif %}
-                        {% if opt.voters_by_value.MAYBE %}<div><span class="voter-tag-amber">Maybe:</span> {{ opt.voters_by_value.MAYBE|join:", " }}</div>{% endif %}
-                        {% if opt.voters_by_value.CANT %}<div><span class="voter-tag-red">Can't:</span> {{ opt.voters_by_value.CANT|join:", " }}</div>{% endif %}
-                    </div>
-                    {% endif %}
-
-                    <!-- Per-option comments -->
-                    <details class="ptrip-comments-drawer" {% if opt.comment_count > 0 %}open{% endif %}>
-                        <summary>💬 {{ opt.comment_count }} Comment{{ opt.comment_count|pluralize }}</summary>
-                        <div class="ptrip-comments-list">
-                            {% for c in opt.comments %}
-                            <div class="ptrip-comment-item">
-                                <strong>{{ c.author_name }}</strong>
-                                <span class="text-muted">{{ c.created_at|date:"M j, g:i A" }}</span>
-                                <p>{{ c.body }}</p>
-                            </div>
-                            {% empty %}
-                            <p class="text-muted" style="font-size:0.8rem;">No comments yet.</p>
-                            {% endfor %}
-                            <form method="POST" action="{% url 'core:add_organizer_comment' ptrip.id %}" class="ptrip-inline-comment-form">
-                                {% csrf_token %}
-                                <input type="hidden" name="option_id" value="{{ opt.id }}">
-                                <input type="text" name="body" class="form-control form-control-sm" placeholder="Add a comment..." required>
-                                <button type="submit" class="btn btn-outline btn-xs">Post</button>
-                            </form>
-                        </div>
-                    </details>
-                </div>
-                {% endfor %}
-            </div>
-            {% else %}
-            <div class="ptrip-section-empty">
-                No date options yet. Add candidate weekends or windows for the group to vote on.
-            </div>
-            {% endif %}
-        </section>
-        {% endif %}
-
-        <!-- POTENTIAL PLACES -->
-        {% if ptrip.enable_places %}
-        <section id="section-places" class="ptrip-section-card">
-            <div class="ptrip-section-header">
-                <div>
-                    <h2 class="ptrip-section-title">📍 Potential Places</h2>
-                    <p class="ptrip-section-sub">Guests vote Love it / Interested / Depends / Pass</p>
-                </div>
-                <button type="button" class="btn btn-primary btn-sm" onclick="openAddOptionModal('PLACE')">+ Add Place</button>
-            </div>
-
-            {% if place_options %}
-            <div class="ptrip-options-stack">
-                {% for opt in place_options %}
-                <div id="option-{{ opt.id }}" class="ptrip-option-card {% if opt.is_locked %}is-locked{% endif %} {% if opt.is_best_fit %}is-best-fit{% endif %}">
-                    <div class="ptrip-option-top">
-                        <div>
-                            <div class="ptrip-option-badges">
-                                {% if opt.is_locked %}<span class="ptrip-badge badge-locked">🔒 Locked Place</span>{% endif %}
-                                {% if opt.is_best_fit %}<span class="ptrip-badge badge-best">🏆 Top Consensus{% if opt.zero_veto %} (0 Pass){% endif %}</span>{% endif %}
-                                {% if opt.added_by_label %}<span class="ptrip-badge badge-muted">by {{ opt.added_by_label }}</span>{% endif %}
-                            </div>
-                            <h3 class="ptrip-option-title">{{ opt.title }}</h3>
-                            {% if opt.subtitle %}<div class="ptrip-option-sub">{{ opt.subtitle }}</div>{% endif %}
-                            {% if opt.link %}<a href="{{ opt.link }}" target="_blank" rel="noopener" class="ptrip-option-link">🔗 View Link ↗</a>{% endif %}
-                        </div>
-                        <div class="ptrip-option-actions">
-                            {% if ptrip.status != 'CONVERTED' %}
-                            <form method="POST" action="{% url 'core:lock_potential_trip_selection' ptrip.id %}" style="display:inline;">
-                                {% csrf_token %}
-                                <input type="hidden" name="target" value="PLACE">
-                                <input type="hidden" name="option_id" value="{{ opt.id }}">
-                                <input type="hidden" name="action" value="{% if opt.is_locked %}unlock{% else %}lock{% endif %}">
-                                <button type="submit" class="btn btn-xs {% if opt.is_locked %}btn-secondary{% else %}btn-outline{% endif %}">
-                                    {% if opt.is_locked %}Unlock{% else %}🔒 Lock{% endif %}
-                                </button>
-                            </form>
-                            {% endif %}
-                            <button type="button" class="btn btn-xs btn-outline"
-                                onclick="openEditOptionModal(this)"
-                                data-id="{{ opt.id }}"
-                                data-section="PLACE"
-                                data-title="{{ opt.title }}"
-                                data-subtitle="{{ opt.subtitle|default:'' }}"
-                                data-subtype="{{ opt.item_subtype|default:'' }}"
-                                data-start-date=""
-                                data-end-date=""
-                                data-location="{{ opt.location|default:'' }}"
-                                data-link="{{ opt.link|default:'' }}"
-                                data-cost-per-night="{{ opt.cost_per_night|default:'' }}"
-                                data-total-cost="{{ opt.total_cost|default:'' }}"
-                                data-additional-notes="{{ opt.additional_notes|default:'' }}">Edit</button>
-                            <form method="POST" action="{% url 'core:delete_poll_option' ptrip.id opt.id %}" style="display:inline;" onsubmit="return confirm('Remove this place option?');">
-                                {% csrf_token %}
-                                <button type="submit" class="btn btn-xs btn-danger-outline">×</button>
-                            </form>
-                        </div>
-                    </div>
-
-                    {% if opt.cost_per_night_fmt or opt.total_cost_fmt or opt.additional_notes %}
-                    <div class="ptrip-option-details">
-                        {% if opt.cost_per_night_fmt %}<span class="ptrip-cost-chip">🌙 {{ opt.cost_per_night_fmt }}/night</span>{% endif %}
-                        {% if opt.total_cost_fmt %}<span class="ptrip-cost-chip">💵 {{ opt.total_cost_fmt }} total</span>{% endif %}
-                        {% if opt.additional_notes %}<p class="ptrip-option-notes">📝 {{ opt.additional_notes }}</p>{% endif %}
-                    </div>
-                    {% endif %}
-
-                    <div class="ptrip-tally-row">
-                        <span class="tally-pill tally-blue">🔥 Love: <strong>{{ opt.love_count }}</strong></span>
-                        <span class="tally-pill tally-green">👍 Interested: <strong>{{ opt.interested_count }}</strong></span>
-                        <span class="tally-pill tally-amber">🟡 Depends: <strong>{{ opt.maybe_count }}</strong></span>
-                        <span class="tally-pill tally-red">👎 Pass: <strong>{{ opt.pass_count }}</strong></span>
-                    </div>
-
-                    {% if opt.voters_by_value %}
-                    <div class="ptrip-voters-breakdown">
-                        {% if opt.voters_by_value.LOVE %}<div><span class="voter-tag-blue">Love:</span> {{ opt.voters_by_value.LOVE|join:", " }}</div>{% endif %}
-                        {% if opt.voters_by_value.INTERESTED %}<div><span class="voter-tag-green">Interested:</span> {{ opt.voters_by_value.INTERESTED|join:", " }}</div>{% endif %}
-                        {% if opt.voters_by_value.MAYBE %}<div><span class="voter-tag-amber">Depends:</span> {{ opt.voters_by_value.MAYBE|join:", " }}</div>{% endif %}
-                        {% if opt.voters_by_value.PASS %}<div><span class="voter-tag-red">Pass:</span> {{ opt.voters_by_value.PASS|join:", " }}</div>{% endif %}
-                    </div>
-                    {% endif %}
-
-                    <details class="ptrip-comments-drawer" {% if opt.comment_count > 0 %}open{% endif %}>
-                        <summary>💬 {{ opt.comment_count }} Comment{{ opt.comment_count|pluralize }}</summary>
-                        <div class="ptrip-comments-list">
-                            {% for c in opt.comments %}
-                            <div class="ptrip-comment-item">
-                                <strong>{{ c.author_name }}</strong>
-                                <span class="text-muted">{{ c.created_at|date:"M j, g:i A" }}</span>
-                                <p>{{ c.body }}</p>
-                            </div>
-                            {% empty %}
-                            <p class="text-muted" style="font-size:0.8rem;">No comments yet.</p>
-                            {% endfor %}
-                            <form method="POST" action="{% url 'core:add_organizer_comment' ptrip.id %}" class="ptrip-inline-comment-form">
-                                {% csrf_token %}
-                                <input type="hidden" name="option_id" value="{{ opt.id }}">
-                                <input type="text" name="body" class="form-control form-control-sm" placeholder="Add a comment..." required>
-                                <button type="submit" class="btn btn-outline btn-xs">Post</button>
-                            </form>
-                        </div>
-                    </details>
-                </div>
-                {% endfor %}
-            </div>
-            {% else %}
-            <div class="ptrip-section-empty">
-                No destination ideas yet. Add places (with optional drive time, estimated cost, or notes).
-            </div>
-            {% endif %}
-        </section>
-        {% endif %}
-    </div>
-    {% endif %}
-
-    <!-- ==========================================
-         OPTIONAL GROUP CONSTRAINTS SUMMARY
-         ========================================== -->
-    {% if ptrip.enable_constraints %}
-    <section id="section-constraints" class="ptrip-section-card">
+    <!-- Vertical Dimension Sections (ONLY rendered for dimensions that have ideas added) -->
+    {% for dim in idea_sections %}
+    <section id="section-{{ dim.slug }}" class="ptrip-section-card ptrip-section-compact">
         <div class="ptrip-section-header">
             <div>
-                <h2 class="ptrip-section-title">⏱️ Group Constraints (Length &amp; Travel Time)</h2>
-                <p class="ptrip-section-sub">Context from respondents to help balance trip length and drive/travel time</p>
+                <h2 class="ptrip-section-title">{{ dim.icon }} {{ dim.label }}</h2>
             </div>
-        </div>
-        <div class="ptrip-two-col-grid">
-            <div class="ptrip-constraint-summary-box">
-                <h4>Preferred Trip Length</h4>
-                {% for label, cnt in length_summary %}
-                <div class="ptrip-summary-row"><span>{{ label }}</span><strong>{{ cnt }}</strong></div>
-                {% empty %}
-                <p class="text-muted">No responses yet.</p>
-                {% endfor %}
-            </div>
-            <div class="ptrip-constraint-summary-box">
-                <h4>Travel Time Tolerance</h4>
-                {% for label, cnt in travel_summary %}
-                <div class="ptrip-summary-row"><span>{{ label }}</span><strong>{{ cnt }}</strong></div>
-                {% empty %}
-                <p class="text-muted">No responses yet.</p>
-                {% endfor %}
-            </div>
-        </div>
-    </section>
-    {% endif %}
-
-    <!-- ==========================================
-         STAGE 2: OPT-IN DIMENSIONS (STAY, MOVE, TASTE, PLAY)
-         ========================================== -->
-    {% for dim in enabled_dimension_sections %}
-    <section id="section-{{ dim.slug }}" class="ptrip-section-card">
-        <div class="ptrip-section-header">
-            <div>
-                <h2 class="ptrip-section-title">{{ dim.icon }} {{ dim.label }} Options</h2>
-                <p class="ptrip-section-sub">
-                    {% if dim.key == 'STAY' %}
-                    Compare lodging candidates—guests can upvote, downvote, and comment on cost, beds, and notes.
-                    {% else %}
-                    Guests can upvote, downvote, and comment on {{ dim.label|lower }} options before conversion.
-                    {% endif %}
-                </p>
-            </div>
-            <button type="button" class="btn btn-primary btn-sm" onclick="openAddOptionModal('{{ dim.key }}')">+ Add {{ dim.short_label }} Option</button>
+            <button type="button" class="cp-add-btn" onclick="openAddOptionModal('{{ dim.key }}')">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                <span>Add {{ dim.short_label }}</span>
+            </button>
         </div>
 
-        {% if dim.options %}
         <div class="ptrip-dim-grid">
             {% for opt in dim.options %}
-            <div id="option-{{ opt.id }}" class="ptrip-option-card {% if opt.is_best_fit %}is-best-fit{% endif %}">
+            <div id="option-{{ opt.id }}" class="ptrip-option-card ptrip-option-compact {% if opt.is_best_fit %}is-best-fit{% endif %}">
                 <div class="ptrip-option-top">
                     <div>
                         <div class="ptrip-option-badges">
                             {% if opt.item_subtype %}<span class="ptrip-badge badge-dim">{{ opt.item_subtype }}</span>{% endif %}
                             {% if opt.is_best_fit %}<span class="ptrip-badge badge-best">🏆 Top Voted</span>{% endif %}
-                            {% if opt.added_by_label %}<span class="ptrip-badge badge-muted">by {{ opt.added_by_label }}</span>{% endif %}
+                            {% for ptitle in opt.poll_titles %}
+                            <span class="ptrip-badge badge-muted">In: {{ ptitle }}</span>
+                            {% endfor %}
                         </div>
                         <h3 class="ptrip-option-title">{{ opt.title }}</h3>
                         {% if opt.subtitle %}<div class="ptrip-option-sub">{{ opt.subtitle }}</div>{% endif %}
                         {% if opt.location %}<div class="ptrip-option-sub">📍 {{ opt.location }}</div>{% endif %}
-                        {% if opt.link %}<a href="{{ opt.link }}" target="_blank" rel="noopener" class="ptrip-option-link">🔗 Open Listing / Link ↗</a>{% endif %}
+                        {% if opt.link %}<a href="{{ opt.link }}" target="_blank" rel="noopener" class="ptrip-option-link">🔗 Open Link ↗</a>{% endif %}
                     </div>
                     <div class="ptrip-option-actions">
                         <button type="button" class="btn btn-xs btn-outline"
@@ -461,9 +187,11 @@
                             data-cost-per-night="{{ opt.cost_per_night|default:'' }}"
                             data-total-cost="{{ opt.total_cost|default:'' }}"
                             data-additional-notes="{{ opt.additional_notes|default:'' }}">Edit</button>
-                        <form method="POST" action="{% url 'core:delete_poll_option' ptrip.id opt.id %}" style="display:inline;" onsubmit="return confirm('Remove this option?');">
+                        <form method="POST" action="{% url 'core:delete_poll_option' ptrip.id opt.id %}" style="display:inline;" onsubmit="return confirm('Remove this idea?');">
                             {% csrf_token %}
-                            <button type="submit" class="btn btn-xs btn-danger-outline">×</button>
+                            <button type="submit" class="cp-remove-btn" title="Remove" aria-label="Remove">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                            </button>
                         </form>
                     </div>
                 </div>
@@ -472,361 +200,919 @@
                 <div class="ptrip-option-details">
                     {% if opt.cost_per_night_fmt %}<span class="ptrip-cost-chip">🌙 {{ opt.cost_per_night_fmt }}/night</span>{% endif %}
                     {% if opt.total_cost_fmt %}<span class="ptrip-cost-chip">💵 {{ opt.total_cost_fmt }} total</span>{% endif %}
-                    {% if opt.additional_notes %}<p class="ptrip-option-notes">📝 {{ opt.additional_notes }}</p>{% endif %}
+                    {% if opt.additional_notes %}<p class="ptrip-option-notes">{{ opt.additional_notes }}</p>{% endif %}
                 </div>
                 {% endif %}
 
+                {% if opt.vote_count > 0 %}
                 <div class="ptrip-tally-row">
-                    <span class="tally-pill tally-green">👍 Upvotes: <strong>{{ opt.up_count }}</strong></span>
-                    <span class="tally-pill tally-red">👎 Downvotes: <strong>{{ opt.down_count }}</strong></span>
-                    <span class="tally-pill tally-blue">Net: <strong>{% if opt.net_score > 0 %}+{% endif %}{{ opt.net_score }}</strong></span>
-                </div>
-
-                {% if opt.voters_by_value %}
-                <div class="ptrip-voters-breakdown">
-                    {% if opt.voters_by_value.UP %}<div><span class="voter-tag-green">Upvoted:</span> {{ opt.voters_by_value.UP|join:", " }}</div>{% endif %}
-                    {% if opt.voters_by_value.DOWN %}<div><span class="voter-tag-red">Downvoted:</span> {{ opt.voters_by_value.DOWN|join:", " }}</div>{% endif %}
+                    <span class="tally-pill tally-green">👍 {{ opt.up_count }}</span>
+                    <span class="tally-pill tally-red">👎 {{ opt.down_count }}</span>
+                    <span class="tally-pill tally-blue">Net: {% if opt.net_score > 0 %}+{% endif %}{{ opt.net_score }}</span>
                 </div>
                 {% endif %}
-
-                <details class="ptrip-comments-drawer" {% if opt.comment_count > 0 %}open{% endif %}>
-                    <summary>💬 {{ opt.comment_count }} Comment{{ opt.comment_count|pluralize }}</summary>
-                    <div class="ptrip-comments-list">
-                        {% for c in opt.comments %}
-                        <div class="ptrip-comment-item">
-                            <strong>{{ c.author_name }}</strong>
-                            <span class="text-muted">{{ c.created_at|date:"M j, g:i A" }}</span>
-                            <p>{{ c.body }}</p>
-                        </div>
-                        {% empty %}
-                        <p class="text-muted" style="font-size:0.8rem;">No comments yet.</p>
-                        {% endfor %}
-                        <form method="POST" action="{% url 'core:add_organizer_comment' ptrip.id %}" class="ptrip-inline-comment-form">
-                            {% csrf_token %}
-                            <input type="hidden" name="option_id" value="{{ opt.id }}">
-                            <input type="text" name="body" class="form-control form-control-sm" placeholder="Add a comment..." required>
-                            <button type="submit" class="btn btn-outline btn-xs">Post</button>
-                        </form>
-                    </div>
-                </details>
             </div>
             {% endfor %}
         </div>
-        {% else %}
-        <div class="ptrip-section-empty">
-            No {{ dim.label|lower }} options added yet. Add options with links, cost per night, total cost, and additional notes so your group can vote!
-        </div>
-        {% endif %}
     </section>
     {% endfor %}
 
     <!-- ==========================================
-         WHO-VOTED-WHAT CONSENSUS MATRIX
+         SPECIFIC POLLS CREATED FOR THIS POTENTIAL TRIP
          ========================================== -->
-    {% if participants and date_options or participants and place_options %}
-    <section class="ptrip-section-card">
+    {% if polls_data %}
+    <div class="ptrip-polls-heading-row">
+        <h2 class="ptrip-section-title">Polls</h2>
+        {% if ptrip.status != 'CONVERTED' %}
+        <button type="button" class="cp-add-btn" onclick="openCreatePollModal()">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            <span>New poll</span>
+        </button>
+        {% endif %}
+    </div>
+
+    {% for pdata in polls_data %}
+    <section id="poll-{{ pdata.poll.id }}" class="ptrip-section-card ptrip-section-compact ptrip-poll-instance-card">
         <div class="ptrip-section-header">
             <div>
-                <h2 class="ptrip-section-title">📋 Consensus Matrix (Who Voted What)</h2>
-                <p class="ptrip-section-sub">See individual availability and preferences at a glance</p>
+                <div class="ws-opt-main">
+                    <h3 class="ptrip-section-title" style="font-size:1.05rem;">{{ pdata.poll.title }}</h3>
+                    <span class="status-pill {% if pdata.poll.is_open %}ptrip-status-polling{% else %}ptrip-status-archived{% endif %}">
+                        {% if pdata.poll.is_open %}Open{% else %}Closed{% endif %}
+                    </span>
+                    <span class="ptrip-respondent-pill">👥 {{ pdata.participant_count }} response{{ pdata.participant_count|pluralize }}</span>
+                </div>
+                {% if pdata.poll.description %}<p class="ptrip-section-sub">{{ pdata.poll.description }}</p>{% endif %}
+            </div>
+            <div class="ptrip-option-actions">
+                <a href="{% url 'core:public_poll' pdata.poll.share_token %}" target="_blank" class="btn btn-outline btn-xs">Open Poll ↗</a>
+                <button type="button" class="btn btn-outline btn-xs" onclick="openEditPollModal('poll-edit-data-{{ pdata.poll.id }}')">Edit</button>
+                <form method="POST" action="{% url 'core:toggle_trip_poll_status' ptrip.id pdata.poll.id %}" style="display:inline;">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-outline btn-xs">{% if pdata.poll.is_active %}Close{% else %}Reopen{% endif %}</button>
+                </form>
+                <form method="POST" action="{% url 'core:delete_trip_poll' ptrip.id pdata.poll.id %}" style="display:inline;" onsubmit="return confirm('Delete this poll? Your saved trip ideas will stay intact.');">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-outline btn-danger-outline btn-xs">Delete</button>
+                </form>
+            </div>
+        </div>
+        <script type="application/json" id="poll-edit-data-{{ pdata.poll.id }}">{{ pdata.edit_payload_json|safe }}</script>
+
+        <!-- Shareable Poll Link -->
+        <div class="ptrip-share-bar" style="margin-top:0; margin-bottom:0.85rem;">
+            <div class="ptrip-share-label">
+                <strong>🔗 Shareable Poll Link</strong>
+                <span class="text-muted">No account or email required.</span>
+            </div>
+            <div class="ptrip-share-input-group">
+                <input type="text" class="form-control form-control-sm ptrip-share-input" value="{{ pdata.public_url }}" readonly onclick="this.select();">
+                <button type="button" class="btn btn-primary btn-xs" onclick="copyShareInput(this)">Copy Link</button>
             </div>
         </div>
 
-        {% if date_options and date_matrix_rows %}
-        <h4 class="ptrip-matrix-label">Dates</h4>
-        <div class="ptrip-matrix-wrap">
-            <table class="ptrip-matrix-table">
-                <thead>
-                    <tr>
-                        <th>Respondent</th>
-                        {% for opt in date_options %}
-                        <th>{{ opt.title }}</th>
+        <!-- Availability Results -->
+        {% if pdata.poll.enable_dates %}
+        <div class="poll-ws-subblock">
+            <div class="poll-ws-subhead">
+                <strong>📅 Availability</strong>
+                <button type="button" class="cp-add-btn" style="padding:0.28rem 0.65rem; font-size:0.76rem;" onclick="openAddOptionModal('DATE', '{{ pdata.poll.id }}')">+ Date range</button>
+            </div>
+            {% if pdata.date_options %}
+            <div class="poll-grid-wrap">
+                <table class="poll-grid-table ws-results-table">
+                    <thead>
+                        <tr>
+                            <th class="poll-row-label-col">Date Range</th>
+                            <th>That could work</th>
+                            <th>Depends</th>
+                            <th>100% Cannot</th>
+                            <th style="text-align:right;">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for opt in pdata.date_options %}
+                        <tr class="{% if opt.is_locked %}ws-row-locked{% elif opt.is_best_fit %}ws-row-best{% endif %}">
+                            <td class="poll-row-label-cell">
+                                <strong>{{ opt.formatted_dates|default:opt.title }}</strong>
+                                {% if opt.is_locked %}<span class="ptrip-badge badge-locked">🔒 Locked</span>{% endif %}
+                                {% if opt.is_best_fit and not opt.is_locked %}<span class="ptrip-badge badge-best">🏆 Best</span>{% endif %}
+                            </td>
+                            <td class="poll-grid-cell"><span class="tally-pill tally-green"><strong>{{ opt.works_count }}</strong></span></td>
+                            <td class="poll-grid-cell"><span class="tally-pill tally-amber"><strong>{{ opt.maybe_count }}</strong></span></td>
+                            <td class="poll-grid-cell"><span class="tally-pill tally-red"><strong>{{ opt.cant_count }}</strong></span></td>
+                            <td class="ws-actions-cell">
+                                {% if ptrip.status != 'CONVERTED' %}
+                                <form method="POST" action="{% url 'core:lock_potential_trip_selection' ptrip.id %}" style="display:inline;">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="target" value="DATE">
+                                    <input type="hidden" name="option_id" value="{{ opt.id }}">
+                                    <input type="hidden" name="action" value="{% if opt.is_locked %}unlock{% else %}lock{% endif %}">
+                                    <button type="submit" class="btn btn-xs {% if opt.is_locked %}btn-secondary{% else %}btn-outline{% endif %}">{% if opt.is_locked %}Unlock{% else %}🔒{% endif %}</button>
+                                </form>
+                                {% endif %}
+                                <form method="POST" action="{% url 'core:delete_poll_option' ptrip.id opt.id %}" style="display:inline;" onsubmit="return confirm('Remove this date range?');">
+                                    {% csrf_token %}
+                                    <button type="submit" class="cp-remove-btn" title="Remove">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
                         {% endfor %}
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for row in date_matrix_rows %}
-                    <tr>
-                        <td><strong>{{ row.participant.display_name }}</strong></td>
-                        {% for cell in row.cells %}
-                        <td>
-                            {% if cell == 'WORKS' %}<span class="matrix-chip chip-green">✅ Works</span>
-                            {% elif cell == 'MAYBE' %}<span class="matrix-chip chip-amber">🟡 Maybe</span>
-                            {% elif cell == 'CANT' %}<span class="matrix-chip chip-red">❌ Can't</span>
-                            {% else %}<span class="text-muted">—</span>{% endif %}
-                        </td>
-                        {% endfor %}
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
         </div>
         {% endif %}
 
-        {% if place_options and place_matrix_rows %}
-        <h4 class="ptrip-matrix-label" style="margin-top: 1.25rem;">Places</h4>
-        <div class="ptrip-matrix-wrap">
-            <table class="ptrip-matrix-table">
-                <thead>
-                    <tr>
-                        <th>Respondent</th>
+        <!-- Flexibility & Max Transport Time Results -->
+        {% if pdata.poll.enable_flexibility or pdata.poll.enable_transport_time %}
+        <div class="ptrip-two-col-grid" style="margin-top:0.75rem;">
+            {% if pdata.poll.enable_flexibility %}
+            <div class="ptrip-constraint-summary-box">
+                <h4>🗓️ Flexibility</h4>
+                {% for label, cnt in pdata.length_summary %}
+                <div class="ptrip-summary-row"><span>{{ label }}</span><strong>{{ cnt }}</strong></div>
+                {% empty %}
+                <p class="text-muted" style="font-size:0.8rem;">Options: {{ pdata.flexibility_labels|join:", " }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+            {% if pdata.poll.enable_transport_time %}
+            <div class="ptrip-constraint-summary-box">
+                <h4>🚗 Max Transport Time</h4>
+                {% for label, cnt in pdata.travel_summary %}
+                <div class="ptrip-summary-row"><span>{{ label }}</span><strong>{{ cnt }}</strong></div>
+                {% empty %}
+                <p class="text-muted" style="font-size:0.8rem;">Options: {{ pdata.travel_time_choices|join:", " }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <!-- Locations Results -->
+        {% if pdata.poll.enable_places %}
+        <div class="poll-ws-subblock">
+            <div class="poll-ws-subhead">
+                <strong>📍 Locations</strong>
+                <button type="button" class="cp-add-btn" style="padding:0.28rem 0.65rem; font-size:0.76rem;" onclick="openAddOptionModal('PLACE', '{{ pdata.poll.id }}')">+ Location</button>
+            </div>
+            {% if pdata.place_options %}
+            <div class="poll-grid-wrap">
+                <table class="poll-grid-table ws-results-table">
+                    <thead>
+                        <tr>
+                            <th class="poll-row-label-col">Location</th>
+                            <th>Yes please!</th>
+                            <th>Definitely interested</th>
+                            <th>Depends</th>
+                            <th>Definitely no</th>
+                            <th style="text-align:right;">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for opt in pdata.place_options %}
+                        <tr class="{% if opt.is_locked %}ws-row-locked{% elif opt.is_best_fit %}ws-row-best{% endif %}">
+                            <td class="poll-row-label-cell">
+                                <strong>{{ opt.title }}</strong>
+                                {% if opt.is_locked %}<span class="ptrip-badge badge-locked">🔒 Locked</span>{% endif %}
+                                {% if opt.is_best_fit and not opt.is_locked %}<span class="ptrip-badge badge-best">🏆 Top</span>{% endif %}
+                            </td>
+                            <td class="poll-grid-cell"><span class="tally-pill tally-blue"><strong>{{ opt.love_count }}</strong></span></td>
+                            <td class="poll-grid-cell"><span class="tally-pill tally-green"><strong>{{ opt.interested_count }}</strong></span></td>
+                            <td class="poll-grid-cell"><span class="tally-pill tally-amber"><strong>{{ opt.maybe_count }}</strong></span></td>
+                            <td class="poll-grid-cell"><span class="tally-pill tally-red"><strong>{{ opt.pass_count }}</strong></span></td>
+                            <td class="ws-actions-cell">
+                                {% if ptrip.status != 'CONVERTED' %}
+                                <form method="POST" action="{% url 'core:lock_potential_trip_selection' ptrip.id %}" style="display:inline;">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="target" value="PLACE">
+                                    <input type="hidden" name="option_id" value="{{ opt.id }}">
+                                    <input type="hidden" name="action" value="{% if opt.is_locked %}unlock{% else %}lock{% endif %}">
+                                    <button type="submit" class="btn btn-xs {% if opt.is_locked %}btn-secondary{% else %}btn-outline{% endif %}">{% if opt.is_locked %}Unlock{% else %}🔒{% endif %}</button>
+                                </form>
+                                {% endif %}
+                                <form method="POST" action="{% url 'core:delete_poll_option' ptrip.id opt.id %}" style="display:inline;" onsubmit="return confirm('Remove this location?');">
+                                    {% csrf_token %}
+                                    <button type="submit" class="cp-remove-btn" title="Remove">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <!-- Selected Dimension Ideas Included on This Poll -->
+        {% for dim in pdata.enabled_dimension_sections %}
+        <div class="poll-ws-subblock">
+            <div class="poll-ws-subhead">
+                <strong>{{ dim.icon }} {{ dim.label }} Options on This Poll</strong>
+            </div>
+            <div class="poll-dim-list">
+                {% for opt in dim.options %}
+                <div class="poll-dim-row">
+                    <div>
+                        <strong>{{ opt.title }}</strong>
+                        {% if opt.link %}<a href="{{ opt.link }}" target="_blank" rel="noopener" class="poll-mini-link">Link ↗</a>{% endif %}
+                        {% if opt.cost_per_night_fmt %}<span class="ptrip-cost-chip" style="margin-left:0.35rem;">{{ opt.cost_per_night_fmt }}/night</span>{% endif %}
+                        {% if opt.total_cost_fmt %}<span class="ptrip-cost-chip">{{ opt.total_cost_fmt }} total</span>{% endif %}
+                    </div>
+                    <div class="ptrip-tally-row" style="margin:0;">
+                        <span class="tally-pill tally-green">👍 {{ opt.up_count }}</span>
+                        <span class="tally-pill tally-red">👎 {{ opt.down_count }}</span>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endfor %}
+    </section>
+    {% endfor %}
+    {% endif %}
+
+    <!-- ==========================================
+         LEGACY INLINE POLL DATA (BACKWARD COMPATIBILITY ONLY)
+         ========================================== -->
+    {% if has_legacy_poll_data %}
+    <section class="ptrip-section-card ptrip-section-compact">
+        <div class="ptrip-section-header">
+            <div>
+                <h2 class="ptrip-section-title">Poll</h2>
+                <p class="ptrip-section-sub">{{ participant_count }} response{{ participant_count|pluralize }}</p>
+            </div>
+            <div class="ptrip-option-actions">
+                <a href="{% url 'core:public_poll' ptrip.share_token %}" target="_blank" class="btn btn-outline btn-xs">Open Poll ↗</a>
+                <button type="button" class="btn btn-outline btn-xs" onclick="openEditPollModal('poll-edit-data-legacy')">Edit</button>
+                <form method="POST" action="{% url 'core:delete_legacy_poll' ptrip.id %}" style="display:inline;" onsubmit="return confirm('Delete this poll? Your Potential Trip and saved ideas will stay intact.');">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-outline btn-danger-outline btn-xs">Delete</button>
+                </form>
+            </div>
+        </div>
+        <script type="application/json" id="poll-edit-data-legacy">{{ legacy_poll_edit_json|safe }}</script>
+        <div class="ptrip-share-bar" style="margin-top:0; margin-bottom:0.85rem;">
+            <div class="ptrip-share-label">
+                <strong>🔗 Shareable Poll Link</strong>
+            </div>
+            <div class="ptrip-share-input-group">
+                <input type="text" class="form-control form-control-sm ptrip-share-input" value="{{ public_poll_url }}" readonly onclick="this.select();">
+                <button type="button" class="btn btn-primary btn-xs" onclick="copyShareInput(this)">Copy Link</button>
+            </div>
+        </div>
+        {% if date_options %}
+        <div class="poll-ws-subblock">
+            <div class="poll-ws-subhead"><strong>📅 Availability</strong></div>
+            <div class="poll-grid-wrap">
+                <table class="poll-grid-table ws-results-table">
+                    <thead><tr><th class="poll-row-label-col">Date Range</th><th>That could work</th><th>Depends</th><th>100% Cannot</th></tr></thead>
+                    <tbody>
+                        {% for opt in date_options %}
+                        <tr>
+                            <td class="poll-row-label-cell"><strong>{{ opt.formatted_dates|default:opt.title }}</strong></td>
+                            <td class="poll-grid-cell"><span class="tally-pill tally-green">{{ opt.works_count }}</span></td>
+                            <td class="poll-grid-cell"><span class="tally-pill tally-amber">{{ opt.maybe_count }}</span></td>
+                            <td class="poll-grid-cell"><span class="tally-pill tally-red">{{ opt.cant_count }}</span></td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% endif %}
+        {% if place_options %}
+        <div class="poll-ws-subblock">
+            <div class="poll-ws-subhead"><strong>📍 Locations</strong></div>
+            <div class="poll-grid-wrap">
+                <table class="poll-grid-table ws-results-table">
+                    <thead><tr><th class="poll-row-label-col">Location</th><th>Yes please!</th><th>Definitely interested</th><th>Depends</th><th>Definitely no</th></tr></thead>
+                    <tbody>
                         {% for opt in place_options %}
-                        <th>{{ opt.title }}</th>
+                        <tr>
+                            <td class="poll-row-label-cell"><strong>{{ opt.title }}</strong></td>
+                            <td class="poll-grid-cell"><span class="tally-pill tally-blue">{{ opt.love_count }}</span></td>
+                            <td class="poll-grid-cell"><span class="tally-pill tally-green">{{ opt.interested_count }}</span></td>
+                            <td class="poll-grid-cell"><span class="tally-pill tally-amber">{{ opt.maybe_count }}</span></td>
+                            <td class="poll-grid-cell"><span class="tally-pill tally-red">{{ opt.pass_count }}</span></td>
+                        </tr>
                         {% endfor %}
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for row in place_matrix_rows %}
-                    <tr>
-                        <td><strong>{{ row.participant.display_name }}</strong></td>
-                        {% for cell in row.cells %}
-                        <td>
-                            {% if cell == 'LOVE' %}<span class="matrix-chip chip-blue">🔥 Love</span>
-                            {% elif cell == 'INTERESTED' %}<span class="matrix-chip chip-green">👍 Interested</span>
-                            {% elif cell == 'MAYBE' %}<span class="matrix-chip chip-amber">🟡 Depends</span>
-                            {% elif cell == 'PASS' %}<span class="matrix-chip chip-red">👎 Pass</span>
-                            {% else %}<span class="text-muted">—</span>{% endif %}
-                        </td>
-                        {% endfor %}
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+                    </tbody>
+                </table>
+            </div>
         </div>
         {% endif %}
     </section>
     {% endif %}
-
-    <!-- ==========================================
-         GENERAL DISCUSSION THREAD
-         ========================================== -->
-    <section id="general-discussion" class="ptrip-section-card">
-        <div class="ptrip-section-header">
-            <div>
-                <h2 class="ptrip-section-title">💬 General Trip Discussion</h2>
-                <p class="ptrip-section-sub">Shared notes and group questions across the whole poll</p>
-            </div>
-        </div>
-        <div class="ptrip-comments-list">
-            {% for c in general_comments %}
-            <div class="ptrip-comment-item">
-                <strong>{{ c.author_name }}</strong>
-                <span class="text-muted">{{ c.created_at|date:"M j, g:i A" }}</span>
-                <p>{{ c.body }}</p>
-            </div>
-            {% empty %}
-            <p class="text-muted" style="font-size: 0.9rem;">No general comments yet.</p>
-            {% endfor %}
-            <form method="POST" action="{% url 'core:add_organizer_comment' ptrip.id %}" class="ptrip-inline-comment-form" style="margin-top: 0.75rem;">
-                {% csrf_token %}
-                <input type="text" name="body" class="form-control" placeholder="Post an update or question to the group..." required>
-                <button type="submit" class="btn btn-primary btn-sm">Post</button>
-            </form>
-        </div>
-    </section>
 </div>
 
 <!-- ==========================================
-     ADD OPTION MODAL
+     CREATE SPECIFIC POLL MODAL (NO STAY/MOVE/TASTE/PLAY CHECKBOXES — SELECT ADDED IDEAS INSTEAD)
+     ========================================== -->
+<div id="createPollModal" class="modal-backdrop">
+    <div class="modal-card modal-card-poll">
+        <div class="modal-header cp-modal-header">
+            <div>
+                <h2 class="modal-title">Create Poll</h2>
+                <p class="modal-subtitle">Choose questions and any ideas you've added to include on this poll.</p>
+            </div>
+            <button type="button" class="cp-icon-close" onclick="closeModal('createPollModal')" aria-label="Close">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
+        </div>
+        <form method="POST" action="{% url 'core:create_trip_poll' ptrip.id %}" id="createSpecificPollForm" class="modal-form cp-poll-form" onsubmit="return validateCreatePollForm(event)">
+            {% csrf_token %}
+
+            <div class="cp-basics-group">
+                <div class="form-group">
+                    <label class="form-label">Poll Name <span class="required">*</span></label>
+                    <input type="text" name="title" class="form-control cp-input" value="{{ ptrip.title }}" placeholder="e.g. Mountain Weekend — Dates &amp; Places" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Description <span class="cp-optional-tag">(optional)</span></label>
+                    <textarea name="description" class="form-control cp-input" rows="2" placeholder="Optional note shown at the top of this poll..."></textarea>
+                </div>
+            </div>
+
+            <!-- Select Ideas Already Added to This Potential Trip -->
+            {% if idea_sections %}
+            <div class="cp-section-box">
+                <div class="cp-section-head">
+                    <div class="cp-section-title-group">
+                        <strong>Include Your Added Ideas</strong>
+                        <span class="cp-section-hint">Guests can upvote or downvote selected options</span>
+                    </div>
+                </div>
+                <div class="cp-section-body cp-select-ideas-body">
+                    {% for dim in idea_sections %}
+                    <div class="cp-idea-pick-group">
+                        <div class="cp-idea-pick-heading">{{ dim.icon }} {{ dim.label }}</div>
+                        <div class="cp-idea-pick-list">
+                            {% for opt in dim.options %}
+                            <label class="cp-idea-pick-item">
+                                <input type="checkbox" name="selected_option_ids" value="{{ opt.id }}" checked>
+                                <span class="cp-idea-pick-content">
+                                    <strong>{{ opt.title }}</strong>
+                                    {% if opt.cost_per_night_fmt %}<span class="cp-idea-pick-meta">{{ opt.cost_per_night_fmt }}/night</span>{% endif %}
+                                    {% if opt.total_cost_fmt %}<span class="cp-idea-pick-meta">{{ opt.total_cost_fmt }} total</span>{% endif %}
+                                    {% if opt.link %}<span class="cp-idea-pick-meta">🔗 link attached</span>{% endif %}
+                                </span>
+                            </label>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- 1. Availability -->
+            <div class="cp-section-box">
+                <div class="cp-section-head">
+                    <label class="cp-section-toggle">
+                        <input type="checkbox" name="enable_dates" id="cpEnableDates" {% if not has_any_ideas %}checked{% endif %} onchange="toggleCpSection('cpDatesPanel', this.checked)">
+                        <span class="cp-section-title-group">
+                            <strong>Availability</strong>
+                            <span class="cp-section-hint">Required response for each date range</span>
+                        </span>
+                    </label>
+                </div>
+                <div id="cpDatesPanel" class="cp-section-body" {% if has_any_ideas %}style="display:none;"{% endif %}>
+                    <div class="cp-col-labels cp-date-grid">
+                        <span>Start date</span>
+                        <span></span>
+                        <span>End date</span>
+                        <span></span>
+                    </div>
+                    <div id="cpDateRows" class="cp-dynamic-rows"></div>
+                    <button type="button" class="cp-add-btn" onclick="addCpDateRow()">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                        <span>Add date range</span>
+                    </button>
+                    <div id="cpDateError" class="cp-inline-error" style="display:none;"></div>
+                </div>
+            </div>
+
+            <!-- 2. Flexibility -->
+            <div class="cp-section-box">
+                <div class="cp-section-head">
+                    <label class="cp-section-toggle">
+                        <input type="checkbox" name="enable_flexibility" id="cpEnableFlex" onchange="toggleCpFlexibility(this.checked)">
+                        <span class="cp-section-title-group">
+                            <strong>Flexibility</strong>
+                            <span class="cp-section-hint">Add at least 2 day ranges to include</span>
+                        </span>
+                    </label>
+                </div>
+                <div id="cpFlexibilityPanel" class="cp-section-body" style="display:none;">
+                    <div class="cp-col-labels cp-flex-grid">
+                        <span>Start day</span>
+                        <span></span>
+                        <span>End day</span>
+                        <span></span>
+                    </div>
+                    <div id="cpFlexRows" class="cp-dynamic-rows"></div>
+                    <div class="cp-row-actions">
+                        <button type="button" class="cp-add-btn" onclick="addCpFlexRow('Fri', 'Sun')">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                            <span>Add option</span>
+                        </button>
+                        <span id="cpFlexCountHint" class="cp-count-hint">At least 2 options required</span>
+                    </div>
+                    <div id="cpFlexError" class="cp-inline-error" style="display:none;"></div>
+                </div>
+            </div>
+
+            <!-- 3. Max Transport Time -->
+            <div class="cp-section-box">
+                <div class="cp-section-head">
+                    <label class="cp-section-toggle">
+                        <input type="checkbox" name="enable_transport_time" id="cpEnableTransport" onchange="toggleCpSection('cpTransportPanel', this.checked)">
+                        <span class="cp-section-title-group">
+                            <strong>Max Transport Time</strong>
+                            <span class="cp-section-hint">Standard ranges or custom 30-min intervals</span>
+                        </span>
+                    </label>
+                </div>
+                <div id="cpTransportPanel" class="cp-section-body" style="display:none;">
+                    <input type="hidden" name="transport_time_mode" id="cpTransportModeInput" value="STANDARD">
+                    <div class="cp-mode-tabs">
+                        <button type="button" class="cp-mode-tab active" data-mode="STANDARD" onclick="setCpTransportMode('STANDARD', 'cp')">Standard Options</button>
+                        <button type="button" class="cp-mode-tab" data-mode="CUSTOM" onclick="setCpTransportMode('CUSTOM', 'cp')">Custom</button>
+                    </div>
+
+                    <div id="cpTransportStandardView" class="cp-standard-preview">
+                        <span class="cp-chip">1–2 hrs</span>
+                        <span class="cp-chip">2–3 hrs</span>
+                        <span class="cp-chip">3–4 hrs</span>
+                        <span class="cp-chip">4+ hrs</span>
+                    </div>
+
+                    <div id="cpTransportCustomView" class="cp-custom-slider-box" style="display:none;">
+                        <div class="cp-slider-controls">
+                            <div class="cp-slider-header">
+                                <span class="cp-slider-label">30-minute increments</span>
+                                <strong id="cpSliderPreview" class="cp-slider-value">Up to 1.5 hrs</strong>
+                            </div>
+                            <div id="cpSliderStartWrap" class="cp-slider-row" style="display:none;">
+                                <span class="cp-slider-sub">From</span>
+                                <input type="range" id="cpSliderStart" min="0.5" max="9.5" step="0.5" value="1" oninput="updateCpTransportSlider('cp')">
+                            </div>
+                            <div class="cp-slider-row">
+                                <span class="cp-slider-sub" id="cpSliderEndLabel">Max</span>
+                                <input type="range" id="cpSliderEnd" min="0.5" max="10" step="0.5" value="1.5" oninput="updateCpTransportSlider('cp')">
+                            </div>
+                            <div class="cp-slider-footer">
+                                <div class="cp-slider-toggles">
+                                    <label class="cp-mini-check"><input type="checkbox" id="cpSliderRangeToggle" onchange="updateCpTransportSlider('cp')"> Range</label>
+                                    <label class="cp-mini-check"><input type="checkbox" id="cpSliderPlusToggle" onchange="updateCpTransportSlider('cp')"> Or more (+)</label>
+                                </div>
+                                <button type="button" class="cp-add-btn cp-add-btn-primary" onclick="addCpCustomTransportOption('cp')">
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                                    <span>Add</span>
+                                </button>
+                            </div>
+                        </div>
+                        <div id="cpCustomTransportChips" class="cp-chips-list"></div>
+                        <div id="cpTransportError" class="cp-inline-error" style="display:none;"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4. Locations -->
+            <div class="cp-section-box">
+                <div class="cp-section-head">
+                    <label class="cp-section-toggle">
+                        <input type="checkbox" name="enable_places" id="cpEnablePlaces" {% if not has_any_ideas %}checked{% endif %} onchange="toggleCpSection('cpPlacesPanel', this.checked)">
+                        <span class="cp-section-title-group">
+                            <strong>Locations</strong>
+                            <span class="cp-section-hint">Optional destination ideas</span>
+                        </span>
+                    </label>
+                </div>
+                <div id="cpPlacesPanel" class="cp-section-body" {% if has_any_ideas %}style="display:none;"{% endif %}>
+                    <div id="cpPlaceRows" class="cp-dynamic-rows"></div>
+                    <button type="button" class="cp-add-btn" onclick="addCpPlaceRow()">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                        <span>Add location</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Two guest options -->
+            <div class="ptrip-settings-inline cp-guest-options">
+                <label class="ptrip-inline-check"><input type="checkbox" name="allow_guest_options" checked> Allow guests to suggest their own options</label>
+                <label class="ptrip-inline-check"><input type="checkbox" name="show_voter_names" checked> Show who voted for each option</label>
+            </div>
+
+            <div id="cpPollEmptyError" class="cp-inline-error" style="display:none;"></div>
+
+            <div class="modal-footer cp-modal-footer">
+                <button type="button" class="btn btn-ghost" onclick="closeModal('createPollModal')">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-modern">Create Poll</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ==========================================
+     EDIT POLL MODAL (FULL UPDATE + DELETE)
+     ========================================== -->
+<div id="editPollModal" class="modal-backdrop">
+    <div class="modal-card modal-card-poll">
+        <div class="modal-header cp-modal-header">
+            <div>
+                <h2 class="modal-title" id="editPollModalTitle">Edit Poll</h2>
+                <p class="modal-subtitle">Update poll questions, options, or included trip ideas. Existing votes on kept options are preserved.</p>
+            </div>
+            <button type="button" class="cp-icon-close" onclick="closeModal('editPollModal')" aria-label="Close">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
+        </div>
+        <form method="POST" action="" id="editSpecificPollForm" class="modal-form cp-poll-form" onsubmit="return validateCreatePollForm(event, 'ep')">
+            {% csrf_token %}
+            <input type="hidden" id="epIsLegacyInput" value="0">
+
+            <div id="epTitleDescFields">
+                <div class="form-group">
+                    <label class="form-label">Poll Title <span class="required">*</span></label>
+                    <input type="text" name="title" id="epTitleInput" class="form-control cp-input" required>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Description <span class="cp-optional-tag">(optional)</span></label>
+                    <textarea name="description" id="epDescInput" class="form-control cp-input" rows="2" placeholder="Optional instructions for friends..."></textarea>
+                </div>
+            </div>
+
+            {% if has_any_ideas %}
+            <div class="cp-section-box" id="epIdeasSection">
+                <div class="cp-section-head">
+                    <div class="cp-section-title-group">
+                        <strong>Include Your Added Ideas</strong>
+                        <span class="cp-section-hint">Select which Stay, Move, Taste, or Play ideas friends can upvote &amp; downvote</span>
+                    </div>
+                </div>
+                <div class="cp-section-body cp-select-ideas-body">
+                    {% for sec in idea_sections %}
+                    <div class="cp-idea-pick-group">
+                        <div class="cp-idea-pick-heading">{{ sec.icon }} {{ sec.label }}</div>
+                        <div class="cp-idea-pick-list">
+                            {% for opt in sec.options %}
+                            <label class="cp-idea-pick-item">
+                                <input type="checkbox" name="selected_option_ids" value="{{ opt.id }}" class="ep-idea-checkbox">
+                                <span class="cp-idea-pick-content">
+                                    <strong>{{ opt.title }}</strong>
+                                    <span class="cp-idea-pick-meta">
+                                        {% if opt.cost_per_night_fmt %}<span>{{ opt.cost_per_night_fmt }}/night</span>{% endif %}
+                                        {% if opt.total_cost_fmt %}<span>{{ opt.total_cost_fmt }} total</span>{% endif %}
+                                        {% if opt.link %}<span>🔗 Link attached</span>{% endif %}
+                                        {% if opt.additional_notes %}<span>{{ opt.additional_notes|truncatechars:60 }}</span>{% endif %}
+                                    </span>
+                                </span>
+                            </label>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- 1. Availability -->
+            <div class="cp-section-box">
+                <div class="cp-section-head">
+                    <label class="cp-section-toggle">
+                        <input type="checkbox" name="enable_dates" id="epEnableDates" onchange="toggleCpSection('epDatesPanel', this.checked)">
+                        <span class="cp-section-title-group">
+                            <strong>Availability</strong>
+                            <span class="cp-section-hint">Start &amp; end dates required for each option</span>
+                        </span>
+                    </label>
+                </div>
+                <div id="epDatesPanel" class="cp-section-body" style="display:none;">
+                    <div id="epDateRows" class="cp-dynamic-rows"></div>
+                    <button type="button" class="cp-add-btn" onclick="addCpDateRow('', '', 'epDateRows', '')">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                        <span>Add date range</span>
+                    </button>
+                    <div id="epDateError" class="cp-inline-error" style="display:none;"></div>
+                </div>
+            </div>
+
+            <!-- 2. Flexibility -->
+            <div class="cp-section-box">
+                <div class="cp-section-head">
+                    <label class="cp-section-toggle">
+                        <input type="checkbox" name="enable_flexibility" id="epEnableFlex" onchange="toggleCpFlexibility(this.checked, 'epFlexRows', 'epFlexibilityPanel', 'epFlexCountHint')">
+                        <span class="cp-section-title-group">
+                            <strong>Flexibility</strong>
+                            <span class="cp-section-hint">Start day &amp; end day of week — at least 2 options required</span>
+                        </span>
+                    </label>
+                </div>
+                <div id="epFlexibilityPanel" class="cp-section-body" style="display:none;">
+                    <div class="cp-flex-col-labels">
+                        <span>Start day</span>
+                        <span></span>
+                        <span>End day</span>
+                        <span></span>
+                    </div>
+                    <div id="epFlexRows" class="cp-dynamic-rows"></div>
+                    <div class="cp-row-footer">
+                        <button type="button" class="cp-add-btn" onclick="addCpFlexRow('Fri', 'Sun', 'epFlexRows', 'epFlexCountHint')">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                            <span>Add flexibility option</span>
+                        </button>
+                        <span id="epFlexCountHint" class="cp-count-hint"></span>
+                    </div>
+                    <div id="epFlexError" class="cp-inline-error" style="display:none;"></div>
+                </div>
+            </div>
+
+            <!-- 3. Max Transport Time -->
+            <div class="cp-section-box">
+                <div class="cp-section-head">
+                    <label class="cp-section-toggle">
+                        <input type="checkbox" name="enable_transport_time" id="epEnableTransport" onchange="toggleCpSection('epTransportPanel', this.checked)">
+                        <span class="cp-section-title-group">
+                            <strong>Max Transport Time</strong>
+                            <span class="cp-section-hint">Standard ranges or custom 30-min intervals</span>
+                        </span>
+                    </label>
+                </div>
+                <div id="epTransportPanel" class="cp-section-body" style="display:none;">
+                    <input type="hidden" name="transport_time_mode" id="epTransportModeInput" value="STANDARD">
+                    <div class="cp-mode-tabs">
+                        <button type="button" class="cp-mode-tab active" data-mode="STANDARD" onclick="setCpTransportMode('STANDARD', 'ep')">Standard Options</button>
+                        <button type="button" class="cp-mode-tab" data-mode="CUSTOM" onclick="setCpTransportMode('CUSTOM', 'ep')">Custom</button>
+                    </div>
+                    <div id="epTransportStandardView" class="cp-chip-preview">
+                        <span class="cp-chip">1–2 hrs</span>
+                        <span class="cp-chip">2–3 hrs</span>
+                        <span class="cp-chip">3–4 hrs</span>
+                        <span class="cp-chip">4+ hrs</span>
+                    </div>
+                    <div id="epTransportCustomView" style="display:none;">
+                        <div class="cp-slider-builder">
+                            <div class="cp-slider-controls">
+                                <label class="cp-mini-check">
+                                    <input type="checkbox" id="epSliderRangeToggle" onchange="updateCpTransportSlider('ep')"> Range (e.g. 1.5–2.5 hrs)
+                                </label>
+                                <label class="cp-mini-check">
+                                    <input type="checkbox" id="epSliderPlusToggle" onchange="updateCpTransportSlider('ep')"> Open-ended (+)
+                                </label>
+                            </div>
+                            <div class="cp-slider-row" id="epSliderStartWrap" style="display:none;">
+                                <span class="cp-slider-lbl">From</span>
+                                <input type="range" id="epSliderStart" min="0.5" max="7.5" step="0.5" value="1" oninput="updateCpTransportSlider('ep')">
+                            </div>
+                            <div class="cp-slider-row">
+                                <span class="cp-slider-lbl" id="epSliderEndLabel">Max</span>
+                                <input type="range" id="epSliderEnd" min="0.5" max="8" step="0.5" value="1.5" oninput="updateCpTransportSlider('ep')">
+                            </div>
+                            <div class="cp-slider-action-row">
+                                <span class="cp-slider-preview-pill" id="epSliderPreview">Up to 1.5 hrs</span>
+                                <button type="button" class="btn btn-primary btn-xs btn-modern" onclick="addCpCustomTransportOption('ep')">+ Add Option</button>
+                            </div>
+                        </div>
+                        <div id="epCustomTransportChips" class="cp-chip-preview" style="margin-top:0.75rem;"></div>
+                        <div id="epTransportError" class="cp-inline-error" style="display:none;"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4. Locations -->
+            <div class="cp-section-box">
+                <div class="cp-section-head">
+                    <label class="cp-section-toggle">
+                        <input type="checkbox" name="enable_places" id="epEnablePlaces" onchange="toggleCpSection('epPlacesPanel', this.checked)">
+                        <span class="cp-section-title-group">
+                            <strong>Locations</strong>
+                            <span class="cp-section-hint">Optional destination ideas</span>
+                        </span>
+                    </label>
+                </div>
+                <div id="epPlacesPanel" class="cp-section-body" style="display:none;">
+                    <div id="epPlaceRows" class="cp-dynamic-rows"></div>
+                    <button type="button" class="cp-add-btn" onclick="addCpPlaceRow('', 'epPlaceRows', '')">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                        <span>Add location</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Two guest options -->
+            <div class="ptrip-settings-inline cp-guest-options">
+                <label class="ptrip-inline-check"><input type="checkbox" name="allow_guest_options" id="epAllowGuestOptions"> Allow guests to suggest their own options</label>
+                <label class="ptrip-inline-check"><input type="checkbox" name="show_voter_names" id="epShowVoterNames"> Show who voted for each option</label>
+            </div>
+
+            <div id="epPollEmptyError" class="cp-inline-error" style="display:none;"></div>
+
+            <div class="modal-footer cp-modal-footer" style="justify-content:space-between;">
+                <button type="button" class="btn btn-danger-outline btn-xs" onclick="submitEditPollDelete()">Delete Poll</button>
+                <div style="display:flex; gap:0.6rem;">
+                    <button type="button" class="btn btn-ghost" onclick="closeModal('editPollModal')">Cancel</button>
+                    <button type="submit" class="btn btn-primary btn-modern">Save Poll Changes</button>
+                </div>
+            </div>
+        </form>
+        <form method="POST" action="" id="editPollDeleteForm" style="display:none;">
+            {% csrf_token %}
+        </form>
+    </div>
+</div>
+
+<!-- ==========================================
+     ADD IDEA / OPTION MODAL
      ========================================== -->
 <div id="addOptionModal" class="modal-backdrop">
     <div class="modal-card">
-        <div class="modal-header">
-            <div>
-                <h2 class="modal-title" id="addOptionModalTitle">Add Poll Option</h2>
-                <p class="modal-subtitle">Add an option with optional link, cost per night, total cost, and notes.</p>
-            </div>
-            <button type="button" class="modal-close" onclick="closeModal('addOptionModal')">×</button>
+        <div class="modal-header cp-modal-header">
+            <h2 class="modal-title" id="addOptionModalTitle">Add Idea</h2>
+            <button type="button" class="cp-icon-close" onclick="closeModal('addOptionModal')" aria-label="Close">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
         </div>
-        <form method="POST" action="{% url 'core:add_poll_option' ptrip.id %}" class="modal-form">
+        <form method="POST" action="{% url 'core:add_poll_option' ptrip.id %}" class="modal-form cp-poll-form">
             {% csrf_token %}
-            <input type="hidden" name="section" id="addOptionSectionInput" value="DATE">
+            <input type="hidden" name="section" id="addOptionSectionInput" value="STAY">
+            <input type="hidden" name="poll_id" id="addOptionPollIdInput" value="">
 
-            <div class="form-group">
-                <label class="form-label">Option Title <span class="required">*</span></label>
-                <input type="text" name="title" id="addOptionTitleInput" class="form-control" required placeholder="e.g. Lake Arrowhead">
-            </div>
-
-            <div class="form-row" id="addOptionDatesRow" style="display: none;">
+            <div class="form-row" id="addOptionDatesRow" style="display: none; margin-bottom:0;">
                 <div class="form-col">
-                    <label class="form-label">Start Date (Optional)</label>
-                    <input type="date" name="start_date" class="form-control">
+                    <label class="form-label">Start Date <span class="required">*</span></label>
+                    <input type="date" name="start_date" id="addOptStartDate" class="form-control cp-input">
                 </div>
                 <div class="form-col">
-                    <label class="form-label">End Date (Optional)</label>
-                    <input type="date" name="end_date" class="form-control">
+                    <label class="form-label">End Date <span class="required">*</span></label>
+                    <input type="date" name="end_date" id="addOptEndDate" class="form-control cp-input">
                 </div>
             </div>
 
-            <div class="form-row">
-                <div class="form-col" id="addOptionSubtypeCol" style="display: none;">
-                    <label class="form-label">Category / Type</label>
-                    <select name="item_subtype" id="addOptionSubtypeSelect" class="form-control"></select>
+            <div class="form-group" id="addOptionTitleGroup">
+                <label class="form-label" id="addOptionTitleLabel">Title <span class="required">*</span></label>
+                <input type="text" name="title" id="addOptionTitleInput" class="form-control cp-input" placeholder="e.g. A-Frame Pine Cabin">
+            </div>
+
+            <div id="addOptionNonDateFields" style="display:flex; flex-direction:column; gap:1rem;">
+                <div class="form-group">
+                    <label class="form-label" id="addOptionLinkLabel">Link <span class="cp-optional-tag">(optional)</span></label>
+                    <input type="url" name="link" id="addOptionLinkInput" class="form-control cp-input" placeholder="https://airbnb.com/rooms/...">
                 </div>
-                <div class="form-col">
-                    <label class="form-label">Short Subtitle (Optional)</label>
-                    <input type="text" name="subtitle" id="addOptionSubtitleInput" class="form-control" placeholder="e.g. 1.5–2.5 hrs drive or 4 bed · 8 guests">
+
+                <div class="form-row" style="margin-bottom:0;">
+                    <div class="form-col" id="addOptionSubtypeCol" style="display: none;">
+                        <label class="form-label">Category <span class="cp-optional-tag">(optional)</span></label>
+                        <select name="item_subtype" id="addOptionSubtypeSelect" class="form-control cp-input"></select>
+                    </div>
+                    <div class="form-col">
+                        <label class="form-label">Location <span class="cp-optional-tag">(optional)</span></label>
+                        <input type="text" name="location" class="form-control cp-input" placeholder="e.g. Lake Arrowhead, CA">
+                    </div>
+                </div>
+
+                <div class="form-row" id="addOptionCostRow" style="margin-bottom:0;">
+                    <div class="form-col">
+                        <label class="form-label">Cost per Night <span class="cp-optional-tag">(optional)</span></label>
+                        <input type="number" name="cost_per_night" step="0.01" min="0" class="form-control cp-input" placeholder="e.g. 320.00">
+                    </div>
+                    <div class="form-col">
+                        <label class="form-label">Total Cost <span class="cp-optional-tag">(optional)</span></label>
+                        <input type="number" name="total_cost" step="0.01" min="0" class="form-control cp-input" placeholder="e.g. 960.00">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Details / Notes <span class="cp-optional-tag">(optional)</span></label>
+                    <textarea name="additional_notes" class="form-control cp-input" rows="2" placeholder="e.g. 4 bedrooms, hot tub, walkable to town"></textarea>
                 </div>
             </div>
 
-            <div class="form-row" id="addOptionLocationLinkRow">
-                <div class="form-col">
-                    <label class="form-label">Location / Address (Optional)</label>
-                    <input type="text" name="location" class="form-control" placeholder="e.g. Lake Arrowhead, CA">
-                </div>
-                <div class="form-col">
-                    <label class="form-label">Web / Listing Link (Optional)</label>
-                    <input type="url" name="link" class="form-control" placeholder="https://airbnb.com/rooms/...">
-                </div>
-            </div>
-
-            <div class="form-row">
-                <div class="form-col">
-                    <label class="form-label">Cost per Night (Optional)</label>
-                    <input type="number" name="cost_per_night" step="0.01" min="0" class="form-control" placeholder="e.g. 320.00">
-                </div>
-                <div class="form-col">
-                    <label class="form-label">Total Cost (Optional)</label>
-                    <input type="number" name="total_cost" step="0.01" min="0" class="form-control" placeholder="e.g. 960.00">
-                </div>
-            </div>
-
-            <div class="form-group">
-                <label class="form-label">Additional Notes (Optional)</label>
-                <input type="text" name="additional_notes" class="form-control" placeholder="e.g. Hot tub, 4 bedrooms, pet-friendly, refundable until Dec 31">
-            </div>
-
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" onclick="closeModal('addOptionModal')">Cancel</button>
-                <button type="submit" class="btn btn-primary">Add Option</button>
+            <div class="modal-footer cp-modal-footer">
+                <button type="button" class="btn btn-ghost" onclick="closeModal('addOptionModal')">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-modern">Add</button>
             </div>
         </form>
     </div>
 </div>
 
 <!-- ==========================================
-     EDIT OPTION MODAL
+     EDIT IDEA / OPTION MODAL
      ========================================== -->
 <div id="editOptionModal" class="modal-backdrop">
     <div class="modal-card">
-        <div class="modal-header">
-            <div>
-                <h2 class="modal-title">Edit Poll Option</h2>
-            </div>
-            <button type="button" class="modal-close" onclick="closeModal('editOptionModal')">×</button>
+        <div class="modal-header cp-modal-header">
+            <h2 class="modal-title" id="editOptionModalTitle">Edit Idea</h2>
+            <button type="button" class="cp-icon-close" onclick="closeModal('editOptionModal')" aria-label="Close">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
         </div>
-        <form method="POST" id="editOptionForm" action="" class="modal-form">
+        <form method="POST" id="editOptionForm" action="" class="modal-form cp-poll-form">
             {% csrf_token %}
-            <div class="form-group">
-                <label class="form-label">Option Title <span class="required">*</span></label>
-                <input type="text" name="title" id="editOptTitle" class="form-control" required>
-            </div>
-            <div class="form-row" id="editOptDatesRow" style="display:none;">
+            <div class="form-row" id="editOptDatesRow" style="display:none; margin-bottom:0;">
                 <div class="form-col">
-                    <label class="form-label">Start Date</label>
-                    <input type="date" name="start_date" id="editOptStartDate" class="form-control">
+                    <label class="form-label">Start Date <span class="required">*</span></label>
+                    <input type="date" name="start_date" id="editOptStartDate" class="form-control cp-input">
                 </div>
                 <div class="form-col">
-                    <label class="form-label">End Date</label>
-                    <input type="date" name="end_date" id="editOptEndDate" class="form-control">
+                    <label class="form-label">End Date <span class="required">*</span></label>
+                    <input type="date" name="end_date" id="editOptEndDate" class="form-control cp-input">
                 </div>
             </div>
-            <div class="form-row">
-                <div class="form-col" id="editOptSubtypeCol" style="display:none;">
-                    <label class="form-label">Category / Type</label>
-                    <select name="item_subtype" id="editOptSubtype" class="form-control"></select>
+            <div class="form-group" id="editOptTitleGroup">
+                <label class="form-label" id="editOptTitleLabel">Title <span class="required">*</span></label>
+                <input type="text" name="title" id="editOptTitle" class="form-control cp-input">
+            </div>
+            <div id="editOptNonDateFields" style="display:flex; flex-direction:column; gap:1rem;">
+                <div class="form-group">
+                    <label class="form-label">Link <span class="cp-optional-tag">(optional)</span></label>
+                    <input type="url" name="link" id="editOptLink" class="form-control cp-input">
                 </div>
-                <div class="form-col">
-                    <label class="form-label">Short Subtitle</label>
-                    <input type="text" name="subtitle" id="editOptSubtitle" class="form-control">
+                <div class="form-row" style="margin-bottom:0;">
+                    <div class="form-col" id="editOptSubtypeCol" style="display:none;">
+                        <label class="form-label">Category</label>
+                        <select name="item_subtype" id="editOptSubtype" class="form-control cp-input"></select>
+                    </div>
+                    <div class="form-col">
+                        <label class="form-label">Location</label>
+                        <input type="text" name="location" id="editOptLocation" class="form-control cp-input">
+                    </div>
+                </div>
+                <div class="form-row" style="margin-bottom:0;">
+                    <div class="form-col">
+                        <label class="form-label">Cost per Night</label>
+                        <input type="number" name="cost_per_night" id="editOptCostPerNight" step="0.01" min="0" class="form-control cp-input">
+                    </div>
+                    <div class="form-col">
+                        <label class="form-label">Total Cost</label>
+                        <input type="number" name="total_cost" id="editOptTotalCost" step="0.01" min="0" class="form-control cp-input">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Details / Notes</label>
+                    <textarea name="additional_notes" id="editOptNotes" class="form-control cp-input" rows="2"></textarea>
                 </div>
             </div>
-            <div class="form-row">
-                <div class="form-col">
-                    <label class="form-label">Location / Address</label>
-                    <input type="text" name="location" id="editOptLocation" class="form-control">
-                </div>
-                <div class="form-col">
-                    <label class="form-label">Web / Listing Link</label>
-                    <input type="url" name="link" id="editOptLink" class="form-control">
-                </div>
-            </div>
-            <div class="form-row">
-                <div class="form-col">
-                    <label class="form-label">Cost per Night</label>
-                    <input type="number" name="cost_per_night" id="editOptCostPerNight" step="0.01" min="0" class="form-control">
-                </div>
-                <div class="form-col">
-                    <label class="form-label">Total Cost</label>
-                    <input type="number" name="total_cost" id="editOptTotalCost" step="0.01" min="0" class="form-control">
-                </div>
-            </div>
-            <div class="form-group">
-                <label class="form-label">Additional Notes</label>
-                <input type="text" name="additional_notes" id="editOptNotes" class="form-control">
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" onclick="closeModal('editOptionModal')">Cancel</button>
-                <button type="submit" class="btn btn-primary">Save Changes</button>
+            <div class="modal-footer cp-modal-footer">
+                <button type="button" class="btn btn-ghost" onclick="closeModal('editOptionModal')">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-modern">Save Changes</button>
             </div>
         </form>
     </div>
 </div>
 
 <!-- ==========================================
-     EDIT POLL SETTINGS MODAL
+     EDIT POTENTIAL TRIP MODAL (NAME + OPTIONAL DATE, PLACE, DESCRIPTION)
      ========================================== -->
-<div id="editPollModal" class="modal-backdrop">
+<div id="editTripModal" class="modal-backdrop">
     <div class="modal-card">
-        <div class="modal-header">
-            <div>
-                <h2 class="modal-title">⚙️ Potential Trip Settings</h2>
-            </div>
-            <button type="button" class="modal-close" onclick="closeModal('editPollModal')">×</button>
+        <div class="modal-header cp-modal-header">
+            <h2 class="modal-title">Edit Potential Trip</h2>
+            <button type="button" class="cp-icon-close" onclick="closeModal('editTripModal')" aria-label="Close">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
         </div>
-        <form method="POST" action="{% url 'core:edit_potential_trip' ptrip.id %}" class="modal-form">
+        <form method="POST" action="{% url 'core:edit_potential_trip' ptrip.id %}" class="modal-form cp-poll-form">
             {% csrf_token %}
+
             <div class="form-group">
-                <label class="form-label">Title <span class="required">*</span></label>
-                <input type="text" name="title" class="form-control" value="{{ ptrip.title }}" required>
+                <label class="form-label">Trip Name <span class="required">*</span></label>
+                <input type="text" name="title" class="form-control cp-input" value="{{ ptrip.title }}" required>
             </div>
+
             <div class="form-group">
-                <label class="form-label">Short Intro / Pitch</label>
-                <textarea name="description" class="form-control" rows="2">{{ ptrip.description|default:'' }}</textarea>
-            </div>
-            <div class="form-row">
-                <div class="form-col">
-                    <label class="form-label">Cost per Night (Optional)</label>
-                    <input type="number" name="cost_per_night" step="0.01" min="0" class="form-control" value="{{ ptrip.cost_per_night|default:'' }}">
-                </div>
-                <div class="form-col">
-                    <label class="form-label">Total Cost (Optional)</label>
-                    <input type="number" name="total_cost" step="0.01" min="0" class="form-control" value="{{ ptrip.total_cost|default:'' }}">
+                <label class="form-label">Date <span class="cp-optional-tag">(optional)</span></label>
+                <div class="cp-date-pair">
+                    <input type="date" name="start_date" class="form-control cp-input" value="{{ ptrip.start_date|date:'Y-m-d'|default:'' }}">
+                    <span class="cp-row-arrow" aria-hidden="true">→</span>
+                    <input type="date" name="end_date" class="form-control cp-input" value="{{ ptrip.end_date|date:'Y-m-d'|default:'' }}">
                 </div>
             </div>
+
             <div class="form-group">
-                <label class="form-label">Additional Notes (Optional)</label>
-                <input type="text" name="additional_notes" class="form-control" value="{{ ptrip.additional_notes|default:'' }}">
+                <label class="form-label">Place <span class="cp-optional-tag">(optional)</span></label>
+                <input type="text" name="location" class="form-control cp-input" value="{{ ptrip.location|default:'' }}" placeholder="e.g. Lake Arrowhead, CA">
             </div>
-            {% if ptrip.status != 'CONVERTED' %}
+
             <div class="form-group">
-                <label class="form-label">Poll Status</label>
-                <select name="status" class="form-control">
-                    <option value="POLLING" {% if ptrip.status == 'POLLING' %}selected{% endif %}>Open Poll</option>
-                    <option value="DATES_LOCKED" {% if ptrip.status == 'DATES_LOCKED' %}selected{% endif %}>Dates &amp; Place Locked</option>
-                    <option value="ARCHIVED" {% if ptrip.status == 'ARCHIVED' %}selected{% endif %}>Closed (Read-only)</option>
-                </select>
+                <label class="form-label">Description <span class="cp-optional-tag">(optional)</span></label>
+                <textarea name="description" class="form-control cp-input" rows="2">{{ ptrip.description|default:'' }}</textarea>
             </div>
-            {% endif %}
-            <div class="ptrip-settings-inline">
-                <label class="ptrip-inline-check"><input type="checkbox" name="allow_guest_options" {% if ptrip.allow_guest_options %}checked{% endif %}> Allow guests to suggest options</label>
-                <label class="ptrip-inline-check"><input type="checkbox" name="show_voter_names" {% if ptrip.show_voter_names %}checked{% endif %}> Show who voted for each option</label>
-            </div>
-            <div class="modal-footer" style="justify-content: space-between;">
-                <button type="submit" form="deletePotentialTripForm" class="btn btn-danger-outline btn-sm" onclick="return confirm('Delete this Potential Trip poll?');">Delete Poll</button>
-                <div style="display:flex; gap:0.5rem;">
-                    <button type="button" class="btn btn-secondary" onclick="closeModal('editPollModal')">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Save Settings</button>
+
+            <div class="modal-footer cp-modal-footer" style="justify-content: space-between;">
+                <button type="submit" form="deletePotentialTripForm" class="btn btn-danger-ghost btn-sm" onclick="return confirm('Delete this Potential Trip and its polls?');">Delete Trip</button>
+                <div style="display:flex; gap:0.65rem;">
+                    <button type="button" class="btn btn-ghost" onclick="closeModal('editTripModal')">Cancel</button>
+                    <button type="submit" class="btn btn-primary btn-modern">Save</button>
                 </div>
             </div>
         </form>
@@ -842,56 +1128,58 @@
 {% if not ptrip.converted_trip %}
 <div id="convertTripModal" class="modal-backdrop">
     <div class="modal-card modal-card-wide">
-        <div class="modal-header">
+        <div class="modal-header cp-modal-header">
             <div>
                 <h2 class="modal-title">🚀 Convert to TripSpace</h2>
-                <p class="modal-subtitle">Turn your winning poll picks into a full Sonderring TripSpace. Your poll stays read-only as a record.</p>
+                <p class="modal-subtitle">Turn this potential trip and your saved ideas into a full Sonderring TripSpace.</p>
             </div>
-            <button type="button" class="modal-close" onclick="closeModal('convertTripModal')">×</button>
+            <button type="button" class="cp-icon-close" onclick="closeModal('convertTripModal')" aria-label="Close">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
         </div>
-        <form method="POST" action="{% url 'core:convert_potential_trip' ptrip.id %}" class="modal-form">
+        <form method="POST" action="{% url 'core:convert_potential_trip' ptrip.id %}" class="modal-form cp-poll-form">
             {% csrf_token %}
-            <div class="form-row">
+            <div class="form-row" style="margin-bottom:0;">
                 <div class="form-col">
                     <label class="form-label">TripSpace Title <span class="required">*</span></label>
-                    <input type="text" name="title" class="form-control" value="{{ ptrip.title }}" required>
+                    <input type="text" name="title" class="form-control cp-input" value="{{ ptrip.title }}" required>
                 </div>
                 <div class="form-col">
                     <label class="form-label">Confirmed Location <span class="required">*</span></label>
-                    <input type="text" name="location" class="form-control" value="{% if best_place %}{{ best_place.title }}{% endif %}" placeholder="e.g. Lake Arrowhead, CA" required>
+                    <input type="text" name="location" class="form-control cp-input" value="{% if best_place %}{{ best_place.title }}{% elif ptrip.location %}{{ ptrip.location }}{% endif %}" placeholder="e.g. Lake Arrowhead, CA" required>
                 </div>
             </div>
 
-            <div class="form-row">
+            <div class="form-row" style="margin-bottom:0;">
                 <div class="form-col">
                     <label class="form-label">Time Granularity</label>
-                    <select name="time_granularity" id="convertGranularity" class="form-control" onchange="toggleConvertDateInputs()">
-                        <option value="EXACT_RANGE" {% if best_date and best_date.start_date and best_date.end_date %}selected{% endif %}>Exact Date Range</option>
+                    <select name="time_granularity" id="convertGranularity" class="form-control cp-input" onchange="toggleConvertDateInputs()">
+                        <option value="EXACT_RANGE" {% if best_date and best_date.start_date and best_date.end_date %}selected{% elif ptrip.start_date and ptrip.end_date %}selected{% endif %}>Exact Date Range</option>
                         <option value="MONTH">Month Span</option>
                         <option value="SEASON_YEAR">Season &amp; Year</option>
-                        <option value="YEAR" {% if not best_date or not best_date.start_date %}selected{% endif %}>Year Only</option>
+                        <option value="YEAR" {% if not best_date or not best_date.start_date %}{% if not ptrip.start_date %}selected{% endif %}{% endif %}>Year Only</option>
                     </select>
                 </div>
                 <div class="form-col">
                     <label class="form-label">Year</label>
-                    <input type="number" name="year" class="form-control" value="{% if best_date and best_date.start_date %}{{ best_date.start_date.year }}{% else %}{{ now_year }}{% endif %}">
+                    <input type="number" name="year" class="form-control cp-input" value="{% if best_date and best_date.start_date %}{{ best_date.start_date.year }}{% elif ptrip.start_date %}{{ ptrip.start_date.year }}{% else %}{{ now_year }}{% endif %}">
                 </div>
             </div>
 
-            <div id="convertExactDatesRow" class="form-row" {% if not best_date or not best_date.start_date or not best_date.end_date %}style="display:none;"{% endif %}>
+            <div id="convertExactDatesRow" class="form-row" style="margin-bottom:0; {% if not best_date and not ptrip.start_date %}display:none;{% endif %}">
                 <div class="form-col">
                     <label class="form-label">Start Date</label>
-                    <input type="date" name="start_date" class="form-control" value="{% if best_date and best_date.start_date %}{{ best_date.start_date|date:'Y-m-d' }}{% endif %}">
+                    <input type="date" name="start_date" class="form-control cp-input" value="{% if best_date and best_date.start_date %}{{ best_date.start_date|date:'Y-m-d' }}{% elif ptrip.start_date %}{{ ptrip.start_date|date:'Y-m-d' }}{% endif %}">
                 </div>
                 <div class="form-col">
                     <label class="form-label">End Date</label>
-                    <input type="date" name="end_date" class="form-control" value="{% if best_date and best_date.end_date %}{{ best_date.end_date|date:'Y-m-d' }}{% endif %}">
+                    <input type="date" name="end_date" class="form-control cp-input" value="{% if best_date and best_date.end_date %}{{ best_date.end_date|date:'Y-m-d' }}{% elif ptrip.end_date %}{{ ptrip.end_date|date:'Y-m-d' }}{% endif %}">
                 </div>
             </div>
 
             <div id="convertSeasonRow" class="form-group" style="display:none;">
                 <label class="form-label">Season</label>
-                <select name="season" class="form-control">
+                <select name="season" class="form-control cp-input">
                     <option value="SPRING">Spring</option>
                     <option value="SUMMER">Summer</option>
                     <option value="FALL">Fall</option>
@@ -899,32 +1187,32 @@
                 </select>
             </div>
 
-            <div id="convertMonthRow" class="form-row" style="display:none;">
+            <div id="convertMonthRow" class="form-row" style="display:none; margin-bottom:0;">
                 <div class="form-col">
                     <label class="form-label">Start Month (1–12)</label>
-                    <input type="number" name="start_month" min="1" max="12" class="form-control" value="1">
+                    <input type="number" name="start_month" min="1" max="12" class="form-control cp-input" value="1">
                 </div>
                 <div class="form-col">
                     <label class="form-label">End Month (Optional)</label>
-                    <input type="number" name="end_month" min="1" max="12" class="form-control">
+                    <input type="number" name="end_month" min="1" max="12" class="form-control cp-input">
                 </div>
             </div>
 
             <div class="form-group">
                 <label class="form-label">Description</label>
-                <textarea name="description" class="form-control" rows="2">{{ ptrip.description|default:'' }}</textarea>
+                <textarea name="description" class="form-control cp-input" rows="2">{{ ptrip.description|default:'' }}</textarea>
             </div>
 
             {% if convertible_options %}
             <div class="form-group">
-                <label class="form-label">Carry Over Dimension Options</label>
+                <label class="form-label">Carry Over Ideas</label>
                 <div class="ptrip-convert-list">
                     {% for opt in convertible_options %}
                     <div class="ptrip-convert-row">
                         <div>
                             <span class="ptrip-badge badge-dim">{{ opt.section_meta.icon }} {{ opt.section_meta.short_label }}</span>
                             <strong>{{ opt.title }}</strong>
-                            <span class="text-muted">(👍 {{ opt.up_count }} / 👎 {{ opt.down_count }}{% if opt.total_cost_fmt %} · {{ opt.total_cost_fmt }}{% endif %})</span>
+                            {% if opt.vote_count %}<span class="text-muted">(👍 {{ opt.up_count }} / 👎 {{ opt.down_count }})</span>{% endif %}
                         </div>
                         <select name="option_import_{{ opt.id }}" class="form-control form-control-sm" style="width: auto;">
                             <option value="IDEA" {% if opt.net_score >= 0 %}selected{% endif %}>Import as Idea</option>
@@ -951,9 +1239,9 @@
             </div>
             {% endif %}
 
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" onclick="closeModal('convertTripModal')">Cancel</button>
-                <button type="submit" class="btn btn-primary">🚀 Create TripSpace</button>
+            <div class="modal-footer cp-modal-footer">
+                <button type="button" class="btn btn-ghost" onclick="closeModal('convertTripModal')">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-modern">🚀 Create TripSpace</button>
             </div>
         </form>
     </div>
@@ -972,21 +1260,167 @@ const SECTION_SUBTYPES = {
     PLAY: ['Outdoors', 'Tours', 'Events', 'Sightseeing', 'Other']
 };
 const SECTION_LABELS = {
-    DATE: '📅 Add Potential Date',
-    PLACE: '📍 Add Potential Place',
-    STAY: '🏨 Add Stay Option',
-    MOVE: '✈️ Add Move Option',
-    TASTE: '🍽️ Add Taste Option',
-    PLAY: '🎭 Add Play Option'
+    DATE: 'Add Date Range',
+    PLACE: 'Add Location',
+    STAY: '🏨 Add Stay Idea',
+    MOVE: '✈️ Add Move Idea',
+    TASTE: '🍽️ Add Taste Idea',
+    PLAY: '🎭 Add Play Idea'
 };
 const SECTION_PLACEHOLDERS = {
-    DATE: { title: 'e.g. Jan 15 – 18 (MLK Weekend)', sub: 'e.g. Fri – Mon (3 nights)' },
-    PLACE: { title: 'e.g. Lake Arrowhead', sub: 'e.g. 1.5–2.5 hrs drive' },
-    STAY: { title: 'e.g. A-Frame Pine Cabin w/ Hot Tub', sub: 'e.g. 4 bed · 8 guests' },
-    MOVE: { title: 'e.g. Carpool from LA (2 SUVs)', sub: 'e.g. Depart Fri 4pm' },
-    TASTE: { title: 'e.g. Stone Creek Bistro', sub: 'e.g. Saturday group dinner · $$' },
-    PLAY: { title: 'e.g. Snow Valley Tubing', sub: 'e.g. Half day · $' }
+    DATE: { title: '', link: '' },
+    PLACE: { title: 'e.g. Lake Arrowhead', link: '' },
+    STAY: { title: 'e.g. A-Frame Pine Cabin w/ Hot Tub', link: 'https://airbnb.com/rooms/...' },
+    MOVE: { title: 'e.g. Carpool from LA (2 SUVs)', link: 'https://...' },
+    TASTE: { title: 'e.g. Stone Creek Bistro', link: 'https://...' },
+    PLAY: { title: 'e.g. Snow Valley Tubing', link: 'https://...' }
 };
+
+function toggleAddIdeasDropdown(e) {
+    e.stopPropagation();
+    const wrap = document.getElementById('addIdeasDropdownWrapper');
+    const btn = document.getElementById('addIdeasBtn');
+    if (!wrap) return;
+    const isOpen = wrap.classList.toggle('open');
+    if (btn) btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+}
+
+function selectAddIdea(section) {
+    const wrap = document.getElementById('addIdeasDropdownWrapper');
+    if (wrap) wrap.classList.remove('open');
+    openAddOptionModal(section);
+}
+
+document.addEventListener('click', function(e) {
+    const wrap = document.getElementById('addIdeasDropdownWrapper');
+    if (wrap && !wrap.contains(e.target)) {
+        wrap.classList.remove('open');
+        const btn = document.getElementById('addIdeasBtn');
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+    }
+});
+
+function openCreatePollModal() {
+    const cpDates = document.getElementById('cpDateRows');
+    if (cpDates && cpDates.children.length === 0) {
+        addCpDateRow();
+        addCpDateRow();
+    }
+    const cpPlaces = document.getElementById('cpPlaceRows');
+    if (cpPlaces && cpPlaces.children.length === 0) {
+        addCpPlaceRow();
+        addCpPlaceRow();
+    }
+    openModal('createPollModal');
+}
+
+function openEditPollModal(scriptId) {
+    const dataEl = document.getElementById(scriptId);
+    if (!dataEl) return;
+    let data;
+    try {
+        data = JSON.parse(dataEl.textContent);
+    } catch (err) {
+        return;
+    }
+
+    const form = document.getElementById('editSpecificPollForm');
+    const delForm = document.getElementById('editPollDeleteForm');
+    form.action = data.edit_url;
+    delForm.action = data.delete_url;
+
+    const isLegacy = !!data.is_legacy;
+    document.getElementById('epIsLegacyInput').value = isLegacy ? '1' : '0';
+    document.getElementById('editPollModalTitle').textContent = isLegacy ? 'Edit Poll' : `Edit Poll — ${data.title}`;
+
+    const titleDescWrap = document.getElementById('epTitleDescFields');
+    const titleInput = document.getElementById('epTitleInput');
+    const descInput = document.getElementById('epDescInput');
+    if (titleDescWrap) titleDescWrap.style.display = isLegacy ? 'none' : 'block';
+    if (titleInput) {
+        titleInput.value = data.title || '';
+        titleInput.required = !isLegacy;
+    }
+    if (descInput) descInput.value = data.description || '';
+
+    // Ideas checkboxes
+    const ideasSec = document.getElementById('epIdeasSection');
+    if (ideasSec) {
+        ideasSec.style.display = isLegacy ? 'none' : 'block';
+        const selectedSet = new Set(data.selected_option_ids || []);
+        ideasSec.querySelectorAll('.ep-idea-checkbox').forEach(cb => {
+            cb.checked = selectedSet.has(cb.value);
+        });
+    }
+
+    // 1. Dates
+    const epDatesToggle = document.getElementById('epEnableDates');
+    const epDateRows = document.getElementById('epDateRows');
+    epDateRows.innerHTML = '';
+    epDatesToggle.checked = !!data.enable_dates;
+    toggleCpSection('epDatesPanel', !!data.enable_dates);
+    if (data.date_options && data.date_options.length) {
+        data.date_options.forEach(d => addCpDateRow(d.start_date || '', d.end_date || '', 'epDateRows', d.id || ''));
+    } else {
+        addCpDateRow('', '', 'epDateRows', '');
+        addCpDateRow('', '', 'epDateRows', '');
+    }
+
+    // 2. Flexibility
+    const epFlexToggle = document.getElementById('epEnableFlex');
+    const epFlexRows = document.getElementById('epFlexRows');
+    epFlexRows.innerHTML = '';
+    epFlexToggle.checked = !!data.enable_flexibility;
+    toggleCpSection('epFlexibilityPanel', !!data.enable_flexibility);
+    if (data.flexibility_options && data.flexibility_options.length) {
+        data.flexibility_options.forEach(f => addCpFlexRow(f.start || 'Fri', f.end || 'Sun', 'epFlexRows', 'epFlexCountHint'));
+    } else if (data.enable_flexibility) {
+        addCpFlexRow('Thu', 'Mon', 'epFlexRows', 'epFlexCountHint');
+        addCpFlexRow('Fri', 'Sun', 'epFlexRows', 'epFlexCountHint');
+    }
+    updateFlexCountHint('epFlexRows', 'epFlexCountHint');
+
+    // 3. Max Transport Time
+    const epTtToggle = document.getElementById('epEnableTransport');
+    const epCustomChips = document.getElementById('epCustomTransportChips');
+    epCustomChips.innerHTML = '';
+    epTtToggle.checked = !!data.enable_transport_time;
+    toggleCpSection('epTransportPanel', !!data.enable_transport_time);
+    const mode = data.transport_time_mode === 'CUSTOM' ? 'CUSTOM' : 'STANDARD';
+    setCpTransportMode(mode, 'ep');
+    if (mode === 'CUSTOM' && Array.isArray(data.transport_time_options)) {
+        data.transport_time_options.forEach(lbl => addCpCustomTransportOption('ep', lbl));
+    }
+
+    // 4. Locations
+    const epPlacesToggle = document.getElementById('epEnablePlaces');
+    const epPlaceRows = document.getElementById('epPlaceRows');
+    epPlaceRows.innerHTML = '';
+    epPlacesToggle.checked = !!data.enable_places;
+    toggleCpSection('epPlacesPanel', !!data.enable_places);
+    if (data.place_options && data.place_options.length) {
+        data.place_options.forEach(p => addCpPlaceRow(p.title || '', 'epPlaceRows', p.id || ''));
+    } else {
+        addCpPlaceRow('', 'epPlaceRows', '');
+        addCpPlaceRow('', 'epPlaceRows', '');
+    }
+
+    // Guest toggles & error reset
+    document.getElementById('epAllowGuestOptions').checked = !!data.allow_guest_options;
+    document.getElementById('epShowVoterNames').checked = !!data.show_voter_names;
+    ['epDateError', 'epFlexError', 'epTransportError', 'epPollEmptyError'].forEach(eid => {
+        const el = document.getElementById(eid);
+        if (el) el.style.display = 'none';
+    });
+
+    openModal('editPollModal');
+}
+
+function submitEditPollDelete() {
+    if (confirm('Delete this poll? Your Potential Trip and saved ideas will stay intact.')) {
+        document.getElementById('editPollDeleteForm').submit();
+    }
+}
 
 function populateSubtypeSelect(selectEl, section, currentVal) {
     const choices = SECTION_SUBTYPES[section] || [];
@@ -994,7 +1428,7 @@ function populateSubtypeSelect(selectEl, section, currentVal) {
     if (!choices.length) return false;
     const emptyOpt = document.createElement('option');
     emptyOpt.value = '';
-    emptyOpt.textContent = 'Select type (optional)';
+    emptyOpt.textContent = 'Select category (optional)';
     selectEl.appendChild(emptyOpt);
     choices.forEach(c => {
         const o = document.createElement('option');
@@ -1006,40 +1440,92 @@ function populateSubtypeSelect(selectEl, section, currentVal) {
     return true;
 }
 
-function openAddOptionModal(section) {
+function openAddOptionModal(section, pollId = '') {
+    const isDate = section === 'DATE';
+    const isPlace = section === 'PLACE';
     document.getElementById('addOptionSectionInput').value = section;
-    document.getElementById('addOptionModalTitle').textContent = SECTION_LABELS[section] || 'Add Option';
-    const ph = SECTION_PLACEHOLDERS[section] || { title: 'Option title', sub: '' };
-    document.getElementById('addOptionTitleInput').placeholder = ph.title;
-    document.getElementById('addOptionSubtitleInput').placeholder = ph.sub;
-    document.getElementById('addOptionDatesRow').style.display = section === 'DATE' ? 'flex' : 'none';
-    const hasSubtypes = populateSubtypeSelect(document.getElementById('addOptionSubtypeSelect'), section, '');
-    document.getElementById('addOptionSubtypeCol').style.display = hasSubtypes ? 'block' : 'none';
+    document.getElementById('addOptionPollIdInput').value = pollId || '';
+    document.getElementById('addOptionModalTitle').textContent = SECTION_LABELS[section] || 'Add Idea';
+    const ph = SECTION_PLACEHOLDERS[section] || { title: 'Title', link: 'https://...' };
+
+    const titleGroup = document.getElementById('addOptionTitleGroup');
+    const titleInput = document.getElementById('addOptionTitleInput');
+    const titleLabel = document.getElementById('addOptionTitleLabel');
+    const linkInput = document.getElementById('addOptionLinkInput');
+    const linkLabel = document.getElementById('addOptionLinkLabel');
+    const startInput = document.getElementById('addOptStartDate');
+    const endInput = document.getElementById('addOptEndDate');
+
+    titleGroup.style.display = isDate ? 'none' : 'block';
+    titleInput.value = '';
+    titleInput.placeholder = ph.title;
+    titleInput.required = !isDate;
+    titleLabel.innerHTML = isPlace ? 'Location Name <span class="required">*</span>' : 'Title <span class="required">*</span>';
+
+    if (linkInput) linkInput.placeholder = ph.link || 'https://...';
+    if (linkLabel) linkLabel.innerHTML = section === 'STAY'
+        ? 'Airbnb / Listing Link <span class="cp-optional-tag">(optional)</span>'
+        : 'Link <span class="cp-optional-tag">(optional)</span>';
+
+    startInput.required = isDate;
+    endInput.required = isDate;
+    startInput.value = '';
+    endInput.value = '';
+
+    document.getElementById('addOptionDatesRow').style.display = isDate ? 'flex' : 'none';
+    document.getElementById('addOptionNonDateFields').style.display = (isDate || isPlace) ? 'none' : 'flex';
+
+    if (!isDate && !isPlace) {
+        const hasSubtypes = populateSubtypeSelect(document.getElementById('addOptionSubtypeSelect'), section, '');
+        document.getElementById('addOptionSubtypeCol').style.display = hasSubtypes ? 'block' : 'none';
+    }
     openModal('addOptionModal');
 }
 
 function openEditOptionModal(btn) {
     const id = btn.dataset.id;
     const section = btn.dataset.section;
+    const isDate = section === 'DATE';
+    const isPlace = section === 'PLACE';
     const form = document.getElementById('editOptionForm');
     form.action = `/potential-trips/{{ ptrip.id }}/options/${id}/edit/`;
-    document.getElementById('editOptTitle').value = btn.dataset.title || '';
-    document.getElementById('editOptSubtitle').value = btn.dataset.subtitle || '';
-    document.getElementById('editOptStartDate').value = btn.dataset.startDate || '';
-    document.getElementById('editOptEndDate').value = btn.dataset.endDate || '';
-    document.getElementById('editOptLocation').value = btn.dataset.location || '';
-    document.getElementById('editOptLink').value = btn.dataset.link || '';
-    document.getElementById('editOptCostPerNight').value = btn.dataset.costPerNight || '';
-    document.getElementById('editOptTotalCost').value = btn.dataset.totalCost || '';
-    document.getElementById('editOptNotes').value = btn.dataset.additionalNotes || '';
-    document.getElementById('editOptDatesRow').style.display = section === 'DATE' ? 'flex' : 'none';
-    const hasSubtypes = populateSubtypeSelect(document.getElementById('editOptSubtype'), section, btn.dataset.subtype || '');
-    document.getElementById('editOptSubtypeCol').style.display = hasSubtypes ? 'block' : 'none';
+
+    const titleGroup = document.getElementById('editOptTitleGroup');
+    const titleEl = document.getElementById('editOptTitle');
+    const titleLabel = document.getElementById('editOptTitleLabel');
+    const startEl = document.getElementById('editOptStartDate');
+    const endEl = document.getElementById('editOptEndDate');
+
+    document.getElementById('editOptionModalTitle').textContent = isDate ? 'Edit Date Range' : (isPlace ? 'Edit Location' : 'Edit Idea');
+    titleGroup.style.display = isDate ? 'none' : 'block';
+    titleEl.value = btn.dataset.title || '';
+    titleEl.required = !isDate;
+    titleLabel.innerHTML = isPlace ? 'Location Name <span class="required">*</span>' : 'Title <span class="required">*</span>';
+
+    startEl.value = btn.dataset.startDate || '';
+    endEl.value = btn.dataset.endDate || '';
+    startEl.required = isDate;
+    endEl.required = isDate;
+
+    document.getElementById('editOptDatesRow').style.display = isDate ? 'flex' : 'none';
+    document.getElementById('editOptNonDateFields').style.display = (isDate || isPlace) ? 'none' : 'flex';
+
+    if (!isDate && !isPlace) {
+        document.getElementById('editOptLocation').value = btn.dataset.location || '';
+        document.getElementById('editOptLink').value = btn.dataset.link || '';
+        document.getElementById('editOptCostPerNight').value = btn.dataset.costPerNight || '';
+        document.getElementById('editOptTotalCost').value = btn.dataset.totalCost || '';
+        document.getElementById('editOptNotes').value = btn.dataset.additionalNotes || '';
+        const hasSubtypes = populateSubtypeSelect(document.getElementById('editOptSubtype'), section, btn.dataset.subtype || '');
+        document.getElementById('editOptSubtypeCol').style.display = hasSubtypes ? 'block' : 'none';
+    }
     openModal('editOptionModal');
 }
 
-function copyShareUrl(btn) {
-    const input = document.getElementById('publicPollShareInput');
+function copyShareInput(btn) {
+    const group = btn.closest('.ptrip-share-input-group');
+    const input = group ? group.querySelector('input') : null;
+    if (!input) return;
     if (navigator.clipboard) {
         navigator.clipboard.writeText(input.value);
     } else {

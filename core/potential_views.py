@@ -12,6 +12,7 @@ Supports:
 """
 
 import datetime
+import json
 from decimal import Decimal, InvalidOperation
 from collections import Counter
 
@@ -19,6 +20,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.core.signing import BadSignature
 from django.db import transaction
+from django.db.models import Q
 from django.http import JsonResponse, HttpResponseForbidden
 from django.shortcuts import render, get_object_or_404, redirect
 from django.urls import reverse
@@ -28,7 +30,7 @@ from django.views.decorators.http import require_POST
 
 from .models import (
     Trip, TripMember, Stay, Move, Taste, Play,
-    PotentialTrip, PollParticipant, PollOption, PollVote, PollComment,
+    PotentialTrip, TripPoll, PollParticipant, PollOption, PollVote, PollComment,
 )
 from .views import (
     get_current_user,
@@ -114,18 +116,180 @@ SECTION_META = {
 
 DIMENSION_ORDER = ['STAY', 'MOVE', 'TASTE', 'PLAY']
 
-LENGTH_CHOICES = ['Fri – Sun', 'Thurs – Mon', 'Long Weekend (3–4 nights)', 'Full Week (5+ nights)', 'Flexible / Depends']
-TRAVEL_TIME_CHOICES = ['1–2 hrs', '2–3 hrs', '3–4 hrs', '4+ hrs', 'Open to flying']
+DAYS_OF_WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+DAY_NORMALIZE_MAP = {
+    'mon': 'Mon', 'monday': 'Mon',
+    'tue': 'Tue', 'tues': 'Tue', 'tuesday': 'Tue',
+    'wed': 'Wed', 'weds': 'Wed', 'wednesday': 'Wed',
+    'thu': 'Thu', 'thur': 'Thu', 'thurs': 'Thu', 'thursday': 'Thu',
+    'fri': 'Fri', 'friday': 'Fri',
+    'sat': 'Sat', 'saturday': 'Sat',
+    'sun': 'Sun', 'sunday': 'Sun',
+}
+
+STANDARD_TRANSPORT_TIME_OPTIONS = ['1–2 hrs', '2–3 hrs', '3–4 hrs', '4+ hrs']
+LENGTH_CHOICES = ['Thu – Mon', 'Fri – Sun', 'Long Weekend (3–4 nights)', 'Full Week (5+ nights)', 'Flexible / Depends']
+TRAVEL_TIME_CHOICES = list(STANDARD_TRANSPORT_TIME_OPTIONS)
 
 TOGGLE_SLUG_TO_FIELD = {
     'dates': 'enable_dates',
     'places': 'enable_places',
+    'flexibility': 'enable_flexibility',
+    'transport_time': 'enable_transport_time',
     'constraints': 'enable_constraints',
     'stay': 'enable_stay',
     'move': 'enable_move',
     'taste': 'enable_taste',
     'play': 'enable_play',
 }
+
+
+def _format_date_range_label(start_date, end_date):
+    if start_date and end_date:
+        if start_date == end_date:
+            return start_date.strftime('%b %d, %Y')
+        if start_date.year == end_date.year:
+            if start_date.month == end_date.month:
+                return f"{start_date.strftime('%b %d')} – {end_date.strftime('%d, %Y')}"
+            return f"{start_date.strftime('%b %d')} – {end_date.strftime('%b %d, %Y')}"
+        return f"{start_date.strftime('%b %d, %Y')} – {end_date.strftime('%b %d, %Y')}"
+    if start_date:
+        return start_date.strftime('%b %d, %Y')
+    return ''
+
+
+def _parse_date_rows(request):
+    """
+    Parses structured date range rows (optional date_opt_id[], date_start[], date_end[]).
+    Requires both start_date and end_date (with end_date >= start_date); title is auto-formatted from the date range.
+    """
+    opt_ids = request.POST.getlist('date_opt_id')
+    starts = request.POST.getlist('date_start')
+    ends = request.POST.getlist('date_end')
+    count = max(len(starts), len(ends))
+    rows = []
+    for idx in range(count):
+        raw_id = (opt_ids[idx] if idx < len(opt_ids) else '').strip()
+        raw_s = (starts[idx] if idx < len(starts) else '').strip()
+        raw_e = (ends[idx] if idx < len(ends) else '').strip()
+        if not raw_s and not raw_e:
+            continue
+        if not raw_s or not raw_e:
+            return [], "Each date option requires both a start date and an end date."
+        s_date = parse_date(raw_s)
+        e_date = parse_date(raw_e)
+        if not s_date or not e_date:
+            return [], "Please enter valid start and end dates for each date option."
+        if e_date < s_date:
+            return [], "End date cannot be before start date."
+        rows.append({
+            'id': raw_id or None,
+            'start_date': s_date,
+            'end_date': e_date,
+            'title': _format_date_range_label(s_date, e_date),
+        })
+    return rows, None
+
+
+def _parse_place_rows(request):
+    """Parses structured location rows (optional place_opt_id[], place_title[])."""
+    opt_ids = request.POST.getlist('place_opt_id')
+    titles = request.POST.getlist('place_title')
+    rows = []
+    for idx, raw_t in enumerate(titles):
+        cleaned = raw_t.strip()[:200]
+        if not cleaned:
+            continue
+        raw_id = (opt_ids[idx] if idx < len(opt_ids) else '').strip()
+        rows.append({
+            'id': raw_id or None,
+            'title': cleaned,
+        })
+    return rows
+
+
+def _parse_flexibility_options(request):
+    """
+    Parses start/end day-of-week pairs (flex_start[], flex_end[]) into deduplicated option dicts.
+    """
+    starts = request.POST.getlist('flex_start')
+    ends = request.POST.getlist('flex_end')
+    count = max(len(starts), len(ends))
+    options = []
+    seen = set()
+    for idx in range(count):
+        raw_s = (starts[idx] if idx < len(starts) else '').strip()
+        raw_e = (ends[idx] if idx < len(ends) else '').strip()
+        if not raw_s and not raw_e:
+            continue
+        norm_s = DAY_NORMALIZE_MAP.get(raw_s.lower())
+        norm_e = DAY_NORMALIZE_MAP.get(raw_e.lower())
+        if not norm_s or not norm_e:
+            return [], "Please select valid start and end days of the week for flexibility options."
+        label = f"{norm_s} – {norm_e}"
+        if label not in seen:
+            seen.add(label)
+            options.append({'start': norm_s, 'end': norm_e, 'label': label})
+    return options, None
+
+
+def _parse_transport_time_options(request):
+    """
+    Parses max transport time mode ('STANDARD' or 'CUSTOM') and option labels.
+    """
+    mode = request.POST.get('transport_time_mode', 'STANDARD').strip().upper()
+    if mode not in ('STANDARD', 'CUSTOM'):
+        mode = 'STANDARD'
+    if mode == 'STANDARD':
+        return 'STANDARD', list(STANDARD_TRANSPORT_TIME_OPTIONS), None
+
+    raw_custom = request.POST.getlist('custom_transport_options')
+    options = []
+    seen = set()
+    for item in raw_custom:
+        cleaned = item.strip()[:80]
+        if cleaned and cleaned not in seen:
+            seen.add(cleaned)
+            options.append(cleaned)
+    if not options:
+        return 'CUSTOM', [], "Please add at least one custom max transport time option, or select Standard Options."
+    return 'CUSTOM', options, None
+
+
+def _next_anonymous_name(ptrip: PotentialTrip, poll: TripPoll = None) -> str:
+    qs = poll.participants.all() if poll else ptrip.participants.filter(poll__isnull=True)
+    anon_count = qs.filter(display_name__startswith='Anonymous').count()
+    return 'Anonymous' if anon_count == 0 else f"Anonymous #{anon_count + 1}"
+
+
+def _resolve_public_poll(share_token: str):
+    """
+    Resolves a public /plan/<share_token>/ URL.
+    Checks TripPoll first (specific poll under a PotentialTrip), then falls back to
+    legacy PotentialTrip.share_token.
+    Returns (ptrip, poll_or_none).
+    """
+    poll = (
+        TripPoll.objects
+        .select_related(
+            'potential_trip__created_by',
+            'potential_trip__locked_date_option',
+            'potential_trip__locked_place_option',
+            'potential_trip__converted_trip',
+        )
+        .filter(share_token=share_token)
+        .first()
+    )
+    if poll:
+        return poll.potential_trip, poll
+
+    ptrip = get_object_or_404(
+        PotentialTrip.objects.select_related(
+            'created_by', 'locked_date_option', 'locked_place_option', 'converted_trip'
+        ),
+        share_token=share_token
+    )
+    return ptrip, None
 
 
 # ==========================================
@@ -148,37 +312,44 @@ def _parse_decimal(raw_value):
     return val, None
 
 
-def _poll_cookie_name(ptrip_id) -> str:
-    return f"sonderring_poll_{str(ptrip_id).replace('-', '')}"
+def _poll_cookie_name(target_id) -> str:
+    return f"sonderring_poll_{str(target_id).replace('-', '')}"
 
 
-def _poll_cookie_salt(ptrip_id) -> str:
-    return f"sonderring.poll.participant.{ptrip_id}"
+def _poll_cookie_salt(target_id) -> str:
+    return f"sonderring.poll.participant.{target_id}"
 
 
-def _get_guest_participant(request, ptrip: PotentialTrip, current_user=None):
+def _get_guest_participant(request, ptrip: PotentialTrip, current_user=None, poll: TripPoll = None):
     """
-    Resolves the active PollParticipant for a visitor:
+    Resolves the active PollParticipant for a visitor on a specific TripPoll (or legacy PotentialTrip):
     1. Logged-in Sonderring UserProfile (if they already participated on this poll)
     2. Explicit ?edit=<edit_token> query parameter
     3. Signed HttpOnly cookie for this poll
     """
+    base_qs = (
+        PollParticipant.objects.filter(potential_trip=ptrip, poll=poll)
+        if poll is not None
+        else PollParticipant.objects.filter(potential_trip=ptrip, poll__isnull=True)
+    )
+    cookie_target_id = poll.id if poll is not None else ptrip.id
+
     if current_user:
-        existing = PollParticipant.objects.filter(potential_trip=ptrip, user=current_user).first()
+        existing = base_qs.filter(user=current_user).first()
         if existing:
             return existing
 
     edit_param = request.GET.get('edit', '').strip()
     if edit_param:
-        part = PollParticipant.objects.filter(potential_trip=ptrip, edit_token=edit_param).first()
+        part = base_qs.filter(edit_token=edit_param).first()
         if part:
             return part
 
-    cookie_name = _poll_cookie_name(ptrip.id)
+    cookie_name = _poll_cookie_name(cookie_target_id)
     if cookie_name in request.COOKIES:
         try:
-            token = request.get_signed_cookie(cookie_name, salt=_poll_cookie_salt(ptrip.id))
-            part = PollParticipant.objects.filter(potential_trip=ptrip, edit_token=token).first()
+            token = request.get_signed_cookie(cookie_name, salt=_poll_cookie_salt(cookie_target_id))
+            part = base_qs.filter(edit_token=token).first()
             if part:
                 return part
         except (BadSignature, KeyError):
@@ -187,11 +358,12 @@ def _get_guest_participant(request, ptrip: PotentialTrip, current_user=None):
     return None
 
 
-def _attach_participant_cookie(response, ptrip: PotentialTrip, participant: PollParticipant):
+def _attach_participant_cookie(response, ptrip: PotentialTrip, participant: PollParticipant, poll: TripPoll = None):
+    cookie_target_id = poll.id if poll is not None else ptrip.id
     response.set_signed_cookie(
-        _poll_cookie_name(ptrip.id),
+        _poll_cookie_name(cookie_target_id),
         participant.edit_token,
-        salt=_poll_cookie_salt(ptrip.id),
+        salt=_poll_cookie_salt(cookie_target_id),
         max_age=60 * 60 * 24 * 60,  # 60 days
         httponly=True,
         samesite='Lax',
@@ -200,15 +372,27 @@ def _attach_participant_cookie(response, ptrip: PotentialTrip, participant: Poll
     return response
 
 
-def _get_or_create_organizer_participant(ptrip: PotentialTrip, user):
-    participant, _ = PollParticipant.objects.get_or_create(
-        potential_trip=ptrip,
-        user=user,
-        defaults={
-            'display_name': user.full_name or user.handle,
-            'email': user.email,
-        }
-    )
+def _get_or_create_organizer_participant(ptrip: PotentialTrip, user, poll: TripPoll = None):
+    if poll is not None:
+        participant, _ = PollParticipant.objects.get_or_create(
+            potential_trip=ptrip,
+            poll=poll,
+            user=user,
+            defaults={
+                'display_name': user.full_name or user.handle,
+                'email': user.email,
+            }
+        )
+    else:
+        participant, _ = PollParticipant.objects.get_or_create(
+            potential_trip=ptrip,
+            poll__isnull=True,
+            user=user,
+            defaults={
+                'display_name': user.full_name or user.handle,
+                'email': user.email,
+            }
+        )
     return participant
 
 
@@ -234,18 +418,24 @@ def _enrich_option(option: PollOption, participant_vote_map: dict, ptrip: Potent
         voters_by_value.setdefault(v.value, []).append(v.participant.display_name)
 
     counts = {k: len(v) for k, v in voters_by_value.items()}
-    my_vote = participant_vote_map.get(option.id)
+    my_votes = participant_vote_map.get(option.id, [])
+    my_vote = my_votes[0] if my_votes else None
+
+    # Show formatted date range cleanly alongside optional title
+    formatted_dates = option.formatted_dates
+    has_custom_title = bool(option.title and option.title != formatted_dates)
 
     info = {
         'obj': option,
         'id': option.id,
         'section': option.section,
         'title': option.title,
+        'has_custom_title': has_custom_title,
         'subtitle': option.subtitle,
         'item_subtype': option.item_subtype,
         'start_date': option.start_date,
         'end_date': option.end_date,
-        'formatted_dates': option.formatted_dates,
+        'formatted_dates': formatted_dates,
         'location': option.location,
         'link': option.link,
         'cost_per_night': option.cost_per_night,
@@ -260,6 +450,7 @@ def _enrich_option(option: PollOption, participant_vote_map: dict, ptrip: Potent
         'voters_by_value': voters_by_value,
         'vote_count': len(votes),
         'my_vote': my_vote,
+        'my_votes': my_votes,
         'is_locked': (
             (option.section == 'DATE' and ptrip.locked_date_option_id == option.id) or
             (option.section == 'PLACE' and ptrip.locked_place_option_id == option.id)
@@ -290,7 +481,10 @@ def _enrich_option(option: PollOption, participant_vote_map: dict, ptrip: Potent
         interested = counts.get('INTERESTED', 0)
         maybe = counts.get('MAYBE', 0)
         passed = counts.get('PASS', 0)
-        positive = love + interested
+        positive_participants = {
+            v.participant_id for v in votes if v.value in ('LOVE', 'INTERESTED')
+        }
+        positive = len(positive_participants)
         info.update({
             'love_count': love,
             'interested_count': interested,
@@ -318,24 +512,52 @@ def _enrich_option(option: PollOption, participant_vote_map: dict, ptrip: Potent
     return info
 
 
-def _build_poll_context(ptrip: PotentialTrip, active_participant=None):
-    participants = list(ptrip.participants.select_related('user').all())
-    options = list(
-        ptrip.options
-        .select_related('added_by_user', 'added_by_participant')
-        .prefetch_related('votes__participant', 'comments')
-        .all()
-    )
-    general_comments = list(
-        ptrip.comments.filter(option__isnull=True).select_related('participant', 'author_user')
-    )
+def _build_poll_context(ptrip: PotentialTrip, active_participant=None, poll: TripPoll = None):
+    poll_obj = poll if poll is not None else ptrip
+
+    if poll is not None:
+        participants = list(poll.participants.select_related('user').all())
+        owned_opts = list(
+            poll.poll_options
+            .select_related('added_by_user', 'added_by_participant')
+            .prefetch_related('votes__participant', 'comments')
+            .all()
+        )
+        selected_opts = list(
+            poll.selected_options
+            .select_related('added_by_user', 'added_by_participant')
+            .prefetch_related('votes__participant', 'comments')
+            .all()
+        )
+        # Merge preserving order & uniqueness
+        seen_ids = set()
+        options = []
+        for o in owned_opts + selected_opts:
+            if o.id not in seen_ids:
+                seen_ids.add(o.id)
+                options.append(o)
+        general_comments = list(
+            poll.comments.filter(option__isnull=True).select_related('participant', 'author_user')
+        )
+    else:
+        participants = list(ptrip.participants.filter(poll__isnull=True).select_related('user').all())
+        options = list(
+            ptrip.options
+            .filter(poll__isnull=True)
+            .select_related('added_by_user', 'added_by_participant')
+            .prefetch_related('votes__participant', 'comments')
+            .all()
+        )
+        general_comments = list(
+            ptrip.comments.filter(poll__isnull=True, option__isnull=True).select_related('participant', 'author_user')
+        )
 
     participant_vote_map = {}
     if active_participant:
         for opt in options:
             for v in opt.votes.all():
                 if v.participant_id == active_participant.id:
-                    participant_vote_map[opt.id] = v.value
+                    participant_vote_map.setdefault(opt.id, []).append(v.value)
 
     total_participants = len(participants)
     grouped = {k: [] for k in SECTION_META.keys()}
@@ -354,45 +576,75 @@ def _build_poll_context(ptrip: PotentialTrip, active_participant=None):
         if best['positive_count'] > 0:
             best['is_best_fit'] = True
 
-    # Build who-voted-what matrix rows for Dates & Places
-    vote_lookup = {}
+    # Build who-voted-what matrix rows for Dates (single value) & Places (multi-checkbox list)
+    date_vote_lookup = {}
+    place_vote_lookup = {}
     for opt in options:
         for v in opt.votes.all():
-            vote_lookup[(v.participant_id, opt.id)] = v.value
+            if opt.section == 'DATE':
+                date_vote_lookup[(v.participant_id, opt.id)] = v.value
+            elif opt.section == 'PLACE':
+                place_vote_lookup.setdefault((v.participant_id, opt.id), []).append(v.value)
 
     date_matrix_rows = []
     for p in participants:
         date_matrix_rows.append({
             'participant': p,
-            'cells': [vote_lookup.get((p.id, o['id']), '') for o in grouped['DATE']],
+            'cells': [date_vote_lookup.get((p.id, o['id']), '') for o in grouped['DATE']],
         })
 
     place_matrix_rows = []
     for p in participants:
         place_matrix_rows.append({
             'participant': p,
-            'cells': [vote_lookup.get((p.id, o['id']), '') for o in grouped['PLACE']],
+            'cells': [place_vote_lookup.get((p.id, o['id']), []) for o in grouped['PLACE']],
         })
 
-    # Constraint tallies
-    length_counts = Counter(p.preferred_length for p in participants if p.preferred_length)
+    # Flexibility & Max Transport Time options + tallies
+    flexibility_options = poll_obj.flexibility_options or []
+    flexibility_labels = [
+        item.get('label') if isinstance(item, dict) else str(item)
+        for item in flexibility_options
+        if (item.get('label') if isinstance(item, dict) else str(item))
+    ]
+    transport_options = poll_obj.transport_time_options or list(STANDARD_TRANSPORT_TIME_OPTIONS)
+
+    flexibility_counts = Counter()
+    for p in participants:
+        sels = p.flexibility_selections if isinstance(p.flexibility_selections, list) and p.flexibility_selections else (
+            [p.preferred_length] if p.preferred_length else []
+        )
+        for s in sels:
+            flexibility_counts[s] += 1
+
     travel_counts = Counter(p.travel_time_tolerance for p in participants if p.travel_time_tolerance)
+
+    my_flexibility_selections = []
+    if active_participant:
+        if isinstance(active_participant.flexibility_selections, list) and active_participant.flexibility_selections:
+            my_flexibility_selections = list(active_participant.flexibility_selections)
+        elif active_participant.preferred_length:
+            my_flexibility_selections = [active_participant.preferred_length]
 
     dimension_sections = []
     for dim_key in DIMENSION_ORDER:
         meta = SECTION_META[dim_key]
+        dim_opts = sorted(
+            grouped[dim_key],
+            key=lambda x: (-x['score'], -x['positive_count'], x['obj'].created_at)
+        )
+        is_enabled = bool(dim_opts) if poll is not None else ptrip.is_section_enabled(dim_key)
         dimension_sections.append({
             **meta,
-            'enabled': ptrip.is_section_enabled(dim_key),
-            'options': sorted(
-                grouped[dim_key],
-                key=lambda x: (-x['score'], -x['positive_count'], x['obj'].created_at)
-            ),
+            'enabled': is_enabled,
+            'options': dim_opts,
         })
 
     # Suggest default title/location/dates for TripSpace Conversion modal
-    best_date = next((o for o in grouped['DATE'] if o['is_locked']), None) or next((o for o in grouped['DATE'] if o['is_best_fit']), None) or (grouped['DATE'][0] if grouped['DATE'] else None)
-    best_place = next((o for o in grouped['PLACE'] if o['is_locked']), None) or next((o for o in grouped['PLACE'] if o['is_best_fit']), None) or (grouped['PLACE'][0] if grouped['PLACE'] else None)
+    all_dates = grouped['DATE']
+    all_places = grouped['PLACE']
+    best_date = next((o for o in all_dates if o['is_locked']), None) or next((o for o in all_dates if o['is_best_fit']), None) or (all_dates[0] if all_dates else None)
+    best_place = next((o for o in all_places if o['is_locked']), None) or next((o for o in all_places if o['is_best_fit']), None) or (all_places[0] if all_places else None)
 
     convertible_options = []
     for dim_key in DIMENSION_ORDER:
@@ -402,10 +654,19 @@ def _build_poll_context(ptrip: PotentialTrip, active_participant=None):
                 'section_meta': SECTION_META[dim_key],
             })
 
-    registered_participants = [p for p in participants if p.user_id and p.user_id != ptrip.created_by_id]
+    registered_participants = [p for p in ptrip.participants.select_related('user').all() if p.user_id and p.user_id != ptrip.created_by_id]
+    # Deduplicate registered_participants by user_id
+    dedup_reg = []
+    seen_reg_uids = set()
+    for rp in registered_participants:
+        if rp.user_id not in seen_reg_uids:
+            seen_reg_uids.add(rp.user_id)
+            dedup_reg.append(rp)
 
     return {
         'ptrip': ptrip,
+        'poll': poll,
+        'poll_obj': poll_obj,
         'participants': participants,
         'participant_count': total_participants,
         'date_options': grouped['DATE'],
@@ -415,17 +676,22 @@ def _build_poll_context(ptrip: PotentialTrip, active_participant=None):
         'general_comments': general_comments,
         'date_matrix_rows': date_matrix_rows,
         'place_matrix_rows': place_matrix_rows,
-        'length_summary': length_counts.most_common(),
+        'flexibility_options': flexibility_options,
+        'flexibility_labels': flexibility_labels,
+        'my_flexibility_selections': my_flexibility_selections,
+        'length_summary': flexibility_counts.most_common(),
         'travel_summary': travel_counts.most_common(),
-        'length_choices': LENGTH_CHOICES,
-        'travel_time_choices': TRAVEL_TIME_CHOICES,
+        'length_choices': flexibility_labels or LENGTH_CHOICES,
+        'travel_time_choices': transport_options,
+        'standard_transport_options': STANDARD_TRANSPORT_TIME_OPTIONS,
+        'days_of_week': DAYS_OF_WEEK,
         'section_meta': SECTION_META,
         'cost_per_night_fmt': _format_currency(ptrip.cost_per_night, ptrip.currency),
         'total_cost_fmt': _format_currency(ptrip.total_cost, ptrip.currency),
         'best_date': best_date,
         'best_place': best_place,
         'convertible_options': convertible_options,
-        'registered_participants': registered_participants,
+        'registered_participants': dedup_reg,
         'now_year': timezone.now().year,
     }
 
@@ -445,7 +711,7 @@ def potential_trips_list_view(request):
         PotentialTrip.objects
         .filter(created_by=current_user)
         .select_related('locked_date_option', 'locked_place_option', 'converted_trip')
-        .prefetch_related('participants', 'options')
+        .prefetch_related('participants', 'options', 'polls')
         .order_by('-updated_at')
     )
 
@@ -462,14 +728,24 @@ def potential_trips_list_view(request):
 
 @require_POST
 def create_potential_trip_view(request):
-    """Creates a new PotentialTrip poll with optional initial dates, places, costs, and notes."""
+    """
+    Creates a new PotentialTrip without requiring a poll.
+    Requires only a name (title), with optional date range (start_date/end_date), place (location), and description.
+    Also remains backward-compatible if legacy poll parameters are submitted directly.
+    """
     current_user = get_current_user(request)
     if not current_user:
         return redirect('core:login')
 
     title = request.POST.get('title', '').strip()
     if not title:
-        messages.error(request, "Please give your Potential Trip a title.")
+        messages.error(request, "Please give your Potential Trip a name.")
+        return redirect('core:potential_trips_list')
+
+    trip_start_date = parse_date(request.POST.get('start_date', '').strip()) if request.POST.get('start_date') else None
+    trip_end_date = parse_date(request.POST.get('end_date', '').strip()) if request.POST.get('end_date') else None
+    if trip_start_date and trip_end_date and trip_end_date < trip_start_date:
+        messages.error(request, "End date cannot be before start date.")
         return redirect('core:potential_trips_list')
 
     cost_per_night, err1 = _parse_decimal(request.POST.get('cost_per_night'))
@@ -478,55 +754,543 @@ def create_potential_trip_view(request):
         messages.error(request, err1 or err2)
         return redirect('core:potential_trips_list')
 
-    ptrip = PotentialTrip.objects.create(
-        title=title,
-        description=request.POST.get('description', '').strip() or None,
-        cost_per_night=cost_per_night,
-        total_cost=total_cost,
-        currency=request.POST.get('currency', 'USD').strip()[:3] or 'USD',
-        additional_notes=request.POST.get('additional_notes', '').strip() or None,
-        created_by=current_user,
-        enable_dates=('enable_dates' in request.POST),
-        enable_places=('enable_places' in request.POST),
-        enable_constraints=('enable_constraints' in request.POST),
-        enable_stay=('enable_stay' in request.POST),
-        enable_move=('enable_move' in request.POST),
-        enable_taste=('enable_taste' in request.POST),
-        enable_play=('enable_play' in request.POST),
-        allow_guest_options=('allow_guest_options' in request.POST),
-        show_voter_names=('show_voter_names' in request.POST),
-    )
+    # Legacy inline poll fields (only active if explicitly submitted)
+    enable_dates = ('enable_dates' in request.POST)
+    enable_places = ('enable_places' in request.POST)
+    enable_flexibility = ('enable_flexibility' in request.POST)
+    enable_transport_time = ('enable_transport_time' in request.POST)
+    enable_constraints = ('enable_constraints' in request.POST)
 
-    # Seed any quick-add initial dates (one per line)
-    raw_dates = request.POST.get('initial_dates', '')
-    for line in raw_dates.splitlines():
-        label = line.strip()
-        if label:
+    parsed_dates, date_err = _parse_date_rows(request)
+    if date_err:
+        messages.error(request, date_err)
+        return redirect('core:potential_trips_list')
+
+    flexibility_options = []
+    if enable_flexibility:
+        flexibility_options, flex_err = _parse_flexibility_options(request)
+        if flex_err:
+            messages.error(request, flex_err)
+            return redirect('core:potential_trips_list')
+        if len(flexibility_options) < 2:
+            messages.error(request, "Please add at least 2 flexibility options (start and end day of week) to include Flexibility in the poll.")
+            return redirect('core:potential_trips_list')
+
+    transport_time_mode = 'STANDARD'
+    transport_time_options = []
+    if enable_transport_time:
+        transport_time_mode, transport_time_options, tt_err = _parse_transport_time_options(request)
+        if tt_err:
+            messages.error(request, tt_err)
+            return redirect('core:potential_trips_list')
+
+    with transaction.atomic():
+        ptrip = PotentialTrip.objects.create(
+            title=title[:150],
+            location=request.POST.get('location', '').strip()[:255] or None,
+            start_date=trip_start_date,
+            end_date=trip_end_date,
+            description=request.POST.get('description', '').strip() or None,
+            cost_per_night=cost_per_night,
+            total_cost=total_cost,
+            currency=request.POST.get('currency', 'USD').strip()[:3] or 'USD',
+            additional_notes=request.POST.get('additional_notes', '').strip() or None,
+            created_by=current_user,
+            enable_dates=enable_dates,
+            enable_places=enable_places,
+            enable_flexibility=enable_flexibility,
+            flexibility_options=flexibility_options,
+            enable_transport_time=enable_transport_time,
+            transport_time_mode=transport_time_mode,
+            transport_time_options=transport_time_options,
+            enable_constraints=enable_constraints,
+            enable_stay=('enable_stay' in request.POST),
+            enable_move=('enable_move' in request.POST),
+            enable_taste=('enable_taste' in request.POST),
+            enable_play=('enable_play' in request.POST),
+            allow_guest_options=('allow_guest_options' in request.POST) if 'allow_guest_options' in request.POST else True,
+            show_voter_names=('show_voter_names' in request.POST) if 'show_voter_names' in request.POST else True,
+        )
+
+        for drow in parsed_dates:
             PollOption.objects.create(
                 potential_trip=ptrip,
                 section='DATE',
-                title=label[:150],
+                title=drow['title'],
+                start_date=drow['start_date'],
+                end_date=drow['end_date'],
                 added_by_user=current_user,
             )
 
-    # Seed any quick-add initial places (one per line)
-    raw_places = request.POST.get('initial_places', '')
-    for line in raw_places.splitlines():
-        label = line.strip()
-        if label:
-            PollOption.objects.create(
-                potential_trip=ptrip,
-                section='PLACE',
-                title=label[:150],
-                added_by_user=current_user,
-            )
+        for raw_pt in request.POST.getlist('place_title'):
+            label = raw_pt.strip()
+            if label:
+                PollOption.objects.create(
+                    potential_trip=ptrip,
+                    section='PLACE',
+                    title=label[:150],
+                    added_by_user=current_user,
+                )
 
-    messages.success(request, f"Potential Trip '{ptrip.title}' created! Share the poll link with your group.")
+        raw_places = request.POST.get('initial_places', '')
+        for line in raw_places.splitlines():
+            label = line.strip()
+            if label:
+                PollOption.objects.create(
+                    potential_trip=ptrip,
+                    section='PLACE',
+                    title=label[:150],
+                    added_by_user=current_user,
+                )
+
+    messages.success(request, f"Potential Trip '{ptrip.title}' created!")
+    return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
+
+
+@require_POST
+def create_trip_poll_view(request, ptrip_id):
+    """
+    Creates a specific shareable TripPoll inside an existing PotentialTrip.
+    Allows selecting existing ideas (Stay, Move, Taste, Play) added to the PotentialTrip
+    and/or adding Availability, Flexibility (min 2), Max Transport Time, and Locations.
+    """
+    current_user = get_current_user(request)
+    if not current_user:
+        return redirect('core:login')
+
+    ptrip = get_object_or_404(PotentialTrip, id=ptrip_id)
+    if ptrip.created_by_id != current_user.id:
+        return HttpResponseForbidden("Only the organizer can create a poll for this Potential Trip.")
+
+    poll_title = request.POST.get('title', '').strip() or f"{ptrip.title} Poll"
+    poll_desc = request.POST.get('description', '').strip() or None
+
+    enable_dates = ('enable_dates' in request.POST)
+    enable_flexibility = ('enable_flexibility' in request.POST)
+    enable_transport_time = ('enable_transport_time' in request.POST)
+    enable_places = ('enable_places' in request.POST)
+
+    parsed_dates, date_err = _parse_date_rows(request)
+    if date_err:
+        messages.error(request, date_err)
+        return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
+
+    flexibility_options = []
+    if enable_flexibility:
+        flexibility_options, flex_err = _parse_flexibility_options(request)
+        if flex_err:
+            messages.error(request, flex_err)
+            return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
+        if len(flexibility_options) < 2:
+            messages.error(request, "Please add at least 2 flexibility options (start and end day of week) to include Flexibility.")
+            return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
+
+    transport_time_mode = 'STANDARD'
+    transport_time_options = []
+    if enable_transport_time:
+        transport_time_mode, transport_time_options, tt_err = _parse_transport_time_options(request)
+        if tt_err:
+            messages.error(request, tt_err)
+            return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
+
+    place_labels = [p.strip()[:150] for p in request.POST.getlist('place_title') if p.strip()]
+
+    # Selected ideas from the PotentialTrip (Stay, Move, Taste, Play)
+    selected_ids = request.POST.getlist('selected_option_ids')
+    selected_opts = list(
+        ptrip.options.filter(id__in=selected_ids, section__in=DIMENSION_ORDER)
+    ) if selected_ids else []
+
+    if not (enable_dates or enable_flexibility or enable_transport_time or enable_places or selected_opts):
+        messages.error(request, "Please include at least one section or select at least one idea for your poll.")
+        return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
+
+    with transaction.atomic():
+        poll = TripPoll.objects.create(
+            potential_trip=ptrip,
+            title=poll_title[:150],
+            description=poll_desc,
+            enable_dates=enable_dates,
+            enable_flexibility=enable_flexibility,
+            flexibility_options=flexibility_options,
+            enable_transport_time=enable_transport_time,
+            transport_time_mode=transport_time_mode,
+            transport_time_options=transport_time_options,
+            enable_places=enable_places,
+            allow_guest_options=('allow_guest_options' in request.POST),
+            show_voter_names=('show_voter_names' in request.POST),
+            created_by=current_user,
+        )
+
+        if selected_opts:
+            poll.selected_options.set(selected_opts)
+
+        if enable_dates:
+            for drow in parsed_dates:
+                PollOption.objects.create(
+                    potential_trip=ptrip,
+                    poll=poll,
+                    section='DATE',
+                    title=drow['title'],
+                    start_date=drow['start_date'],
+                    end_date=drow['end_date'],
+                    added_by_user=current_user,
+                )
+
+        if enable_places:
+            for lbl in place_labels:
+                PollOption.objects.create(
+                    potential_trip=ptrip,
+                    poll=poll,
+                    section='PLACE',
+                    title=lbl,
+                    added_by_user=current_user,
+                )
+
+    messages.success(request, f"Poll '{poll.title}' created! Copy its shareable link below.")
+    return redirect(f"{reverse('core:potential_trip_workspace', args=[ptrip.id])}#poll-{poll.id}")
+
+
+def _sync_poll_date_and_place_options(ptrip: PotentialTrip, poll, current_user, enable_dates, parsed_dates, enable_places, parsed_places):
+    """
+    Syncs DATE and PLACE PollOption rows for either a TripPoll (poll != None) or a legacy poll (poll is None).
+    Updates kept options in-place to preserve existing votes and locked references; creates new ones; deletes removed ones.
+    """
+    base_qs = poll.poll_options.all() if poll is not None else ptrip.options.filter(poll__isnull=True)
+
+    if enable_dates:
+        existing_dates = {str(o.id): o for o in base_qs.filter(section='DATE')}
+        kept_date_ids = set()
+        for drow in parsed_dates:
+            rid = drow.get('id')
+            if rid and rid in existing_dates:
+                opt = existing_dates[rid]
+                opt.start_date = drow['start_date']
+                opt.end_date = drow['end_date']
+                opt.title = drow['title']
+                opt.save(update_fields=['start_date', 'end_date', 'title'])
+                kept_date_ids.add(rid)
+            else:
+                PollOption.objects.create(
+                    potential_trip=ptrip,
+                    poll=poll,
+                    section='DATE',
+                    title=drow['title'],
+                    start_date=drow['start_date'],
+                    end_date=drow['end_date'],
+                    added_by_user=current_user,
+                )
+        for eid, opt in existing_dates.items():
+            if eid not in kept_date_ids:
+                if ptrip.locked_date_option_id == opt.id:
+                    ptrip.locked_date_option = None
+                    ptrip.save(update_fields=['locked_date_option'])
+                opt.delete()
+
+    if enable_places:
+        existing_places = {str(o.id): o for o in base_qs.filter(section='PLACE')}
+        kept_place_ids = set()
+        for prow in parsed_places:
+            rid = prow.get('id')
+            if rid and rid in existing_places:
+                opt = existing_places[rid]
+                opt.title = prow['title']
+                opt.save(update_fields=['title'])
+                kept_place_ids.add(rid)
+            else:
+                PollOption.objects.create(
+                    potential_trip=ptrip,
+                    poll=poll,
+                    section='PLACE',
+                    title=prow['title'],
+                    added_by_user=current_user,
+                )
+        for eid, opt in existing_places.items():
+            if eid not in kept_place_ids:
+                if ptrip.locked_place_option_id == opt.id:
+                    ptrip.locked_place_option = None
+                    ptrip.save(update_fields=['locked_place_option'])
+                opt.delete()
+
+
+def _serialize_poll_for_edit(ptrip: PotentialTrip, p_ctx: dict, poll: TripPoll = None) -> str:
+    """Returns a JSON string describing a TripPoll or legacy inline poll for pre-filling #editPollModal."""
+    poll_obj = poll if poll is not None else ptrip
+    is_legacy = poll is None
+
+    flex_list = []
+    for item in (poll_obj.flexibility_options or []):
+        if isinstance(item, dict) and item.get('start') and item.get('end'):
+            flex_list.append({'start': item['start'], 'end': item['end'], 'label': item.get('label', f"{item['start']} – {item['end']}")})
+        else:
+            raw = str(item)
+            parts = [s.strip() for s in raw.replace('–', '-').split('-')]
+            if len(parts) == 2:
+                flex_list.append({'start': parts[0], 'end': parts[1], 'label': raw})
+
+    date_list = [
+        {
+            'id': str(o['id']),
+            'start_date': o['start_date'].isoformat() if o['start_date'] else '',
+            'end_date': o['end_date'].isoformat() if o['end_date'] else '',
+        }
+        for o in p_ctx['date_options']
+    ]
+    place_list = [
+        {'id': str(o['id']), 'title': o['title']}
+        for o in p_ctx['place_options']
+    ]
+    selected_ids = [str(o.id) for o in poll.selected_options.all()] if poll is not None else []
+
+    payload = {
+        'is_legacy': is_legacy,
+        'poll_id': str(poll.id) if poll is not None else '',
+        'edit_url': (
+            reverse('core:edit_legacy_poll', args=[ptrip.id])
+            if is_legacy else reverse('core:edit_trip_poll', args=[ptrip.id, poll.id])
+        ),
+        'delete_url': (
+            reverse('core:delete_legacy_poll', args=[ptrip.id])
+            if is_legacy else reverse('core:delete_trip_poll', args=[ptrip.id, poll.id])
+        ),
+        'title': poll_obj.title,
+        'description': poll_obj.description or '',
+        'enable_dates': bool(poll_obj.enable_dates),
+        'date_options': date_list,
+        'enable_flexibility': bool(poll_obj.enable_flexibility),
+        'flexibility_options': flex_list,
+        'enable_transport_time': bool(poll_obj.enable_transport_time or (is_legacy and ptrip.enable_constraints)),
+        'transport_time_mode': poll_obj.transport_time_mode or 'STANDARD',
+        'transport_time_options': list(poll_obj.transport_time_options or STANDARD_TRANSPORT_TIME_OPTIONS),
+        'enable_places': bool(poll_obj.enable_places),
+        'place_options': place_list,
+        'selected_option_ids': selected_ids,
+        'allow_guest_options': bool(poll_obj.allow_guest_options),
+        'show_voter_names': bool(poll_obj.show_voter_names),
+    }
+    return json.dumps(payload).replace('<', '\\u003c').replace('>', '\\u003e')
+
+
+@require_POST
+def edit_trip_poll_view(request, ptrip_id, poll_id):
+    """Updates an existing TripPoll's title, description, selected ideas, questions, options, and guest settings."""
+    current_user = get_current_user(request)
+    if not current_user:
+        return redirect('core:login')
+
+    ptrip = get_object_or_404(PotentialTrip, id=ptrip_id)
+    if ptrip.created_by_id != current_user.id:
+        return HttpResponseForbidden("Only the organizer can edit polls.")
+
+    poll = get_object_or_404(TripPoll, id=poll_id, potential_trip=ptrip)
+
+    poll_title = request.POST.get('title', '').strip()
+    if not poll_title:
+        messages.error(request, "Poll title is required.")
+        return redirect(f"{reverse('core:potential_trip_workspace', args=[ptrip.id])}#poll-{poll.id}")
+    poll_desc = request.POST.get('description', '').strip() or None
+
+    enable_dates = ('enable_dates' in request.POST)
+    enable_flexibility = ('enable_flexibility' in request.POST)
+    enable_transport_time = ('enable_transport_time' in request.POST)
+    enable_places = ('enable_places' in request.POST)
+
+    parsed_dates, date_err = _parse_date_rows(request)
+    if enable_dates and date_err:
+        messages.error(request, date_err)
+        return redirect(f"{reverse('core:potential_trip_workspace', args=[ptrip.id])}#poll-{poll.id}")
+
+    flexibility_options = []
+    if enable_flexibility:
+        flexibility_options, flex_err = _parse_flexibility_options(request)
+        if flex_err:
+            messages.error(request, flex_err)
+            return redirect(f"{reverse('core:potential_trip_workspace', args=[ptrip.id])}#poll-{poll.id}")
+        if len(flexibility_options) < 2:
+            messages.error(request, "Flexibility requires at least 2 start/end day-of-week options.")
+            return redirect(f"{reverse('core:potential_trip_workspace', args=[ptrip.id])}#poll-{poll.id}")
+
+    transport_time_mode = 'STANDARD'
+    transport_time_options = list(STANDARD_TRANSPORT_TIME_OPTIONS)
+    if enable_transport_time:
+        transport_time_mode, transport_time_options, tt_err = _parse_transport_time_options(request)
+        if tt_err:
+            messages.error(request, tt_err)
+            return redirect(f"{reverse('core:potential_trip_workspace', args=[ptrip.id])}#poll-{poll.id}")
+
+    parsed_places = _parse_place_rows(request)
+
+    selected_ids = request.POST.getlist('selected_option_ids')
+    selected_opts = list(
+        ptrip.options.filter(id__in=selected_ids, section__in=DIMENSION_ORDER)
+    ) if selected_ids else []
+
+    if not (enable_dates or enable_flexibility or enable_transport_time or enable_places or selected_opts):
+        messages.error(request, "Please keep at least one poll section or select at least one trip idea.")
+        return redirect(f"{reverse('core:potential_trip_workspace', args=[ptrip.id])}#poll-{poll.id}")
+
+    with transaction.atomic():
+        poll.title = poll_title[:150]
+        poll.description = poll_desc
+        poll.enable_dates = enable_dates
+        poll.enable_flexibility = enable_flexibility
+        poll.flexibility_options = flexibility_options if enable_flexibility else poll.flexibility_options
+        poll.enable_transport_time = enable_transport_time
+        poll.transport_time_mode = transport_time_mode
+        poll.transport_time_options = transport_time_options
+        poll.enable_places = enable_places
+        poll.allow_guest_options = ('allow_guest_options' in request.POST)
+        poll.show_voter_names = ('show_voter_names' in request.POST)
+        poll.save()
+
+        poll.selected_options.set(selected_opts)
+        _sync_poll_date_and_place_options(
+            ptrip, poll, current_user, enable_dates, parsed_dates, enable_places, parsed_places
+        )
+
+    messages.success(request, f"Updated poll '{poll.title}'.")
+    return redirect(f"{reverse('core:potential_trip_workspace', args=[ptrip.id])}#poll-{poll.id}")
+
+
+@require_POST
+def edit_legacy_poll_view(request, ptrip_id):
+    """Updates a legacy inline poll stored directly on PotentialTrip."""
+    current_user = get_current_user(request)
+    if not current_user:
+        return redirect('core:login')
+
+    ptrip = get_object_or_404(PotentialTrip, id=ptrip_id)
+    if ptrip.created_by_id != current_user.id:
+        return HttpResponseForbidden("Only the organizer can edit polls.")
+
+    enable_dates = ('enable_dates' in request.POST)
+    enable_flexibility = ('enable_flexibility' in request.POST)
+    enable_transport_time = ('enable_transport_time' in request.POST)
+    enable_places = ('enable_places' in request.POST)
+
+    parsed_dates, date_err = _parse_date_rows(request)
+    if enable_dates and date_err:
+        messages.error(request, date_err)
+        return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
+
+    flexibility_options = []
+    if enable_flexibility:
+        flexibility_options, flex_err = _parse_flexibility_options(request)
+        if flex_err:
+            messages.error(request, flex_err)
+            return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
+        if len(flexibility_options) < 2:
+            messages.error(request, "Flexibility requires at least 2 start/end day-of-week options.")
+            return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
+
+    transport_time_mode = 'STANDARD'
+    transport_time_options = list(STANDARD_TRANSPORT_TIME_OPTIONS)
+    if enable_transport_time:
+        transport_time_mode, transport_time_options, tt_err = _parse_transport_time_options(request)
+        if tt_err:
+            messages.error(request, tt_err)
+            return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
+
+    parsed_places = _parse_place_rows(request)
+
+    with transaction.atomic():
+        ptrip.enable_dates = enable_dates
+        ptrip.enable_flexibility = enable_flexibility
+        if enable_flexibility:
+            ptrip.flexibility_options = flexibility_options
+        ptrip.enable_transport_time = enable_transport_time
+        ptrip.enable_constraints = False
+        ptrip.transport_time_mode = transport_time_mode
+        ptrip.transport_time_options = transport_time_options
+        ptrip.enable_places = enable_places
+        ptrip.allow_guest_options = ('allow_guest_options' in request.POST)
+        ptrip.show_voter_names = ('show_voter_names' in request.POST)
+        ptrip.save()
+
+        _sync_poll_date_and_place_options(
+            ptrip, None, current_user, enable_dates, parsed_dates, enable_places, parsed_places
+        )
+
+    messages.success(request, "Poll updated.")
+    return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
+
+
+@require_POST
+def delete_legacy_poll_view(request, ptrip_id):
+    """Deletes legacy inline poll questions/responses on a PotentialTrip while keeping the trip and its ideas intact."""
+    current_user = get_current_user(request)
+    if not current_user:
+        return redirect('core:login')
+
+    ptrip = get_object_or_404(PotentialTrip, id=ptrip_id)
+    if ptrip.created_by_id != current_user.id:
+        return HttpResponseForbidden("Only the organizer can delete polls.")
+
+    with transaction.atomic():
+        if ptrip.locked_date_option and ptrip.locked_date_option.poll_id is None:
+            ptrip.locked_date_option = None
+        if ptrip.locked_place_option and ptrip.locked_place_option.poll_id is None:
+            ptrip.locked_place_option = None
+        ptrip.enable_dates = False
+        ptrip.enable_places = False
+        ptrip.enable_flexibility = False
+        ptrip.enable_transport_time = False
+        ptrip.enable_constraints = False
+        ptrip.flexibility_options = []
+        ptrip.save()
+
+        ptrip.options.filter(poll__isnull=True, section__in=['DATE', 'PLACE']).delete()
+        ptrip.participants.filter(poll__isnull=True).delete()
+        ptrip.comments.filter(poll__isnull=True, option__isnull=True).delete()
+
+    messages.success(request, "Poll deleted. Your Potential Trip and saved ideas were kept intact.")
+    return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
+
+
+@require_POST
+def toggle_trip_poll_status_view(request, ptrip_id, poll_id):
+    """Opens or closes a specific TripPoll."""
+    current_user = get_current_user(request)
+    if not current_user:
+        return redirect('core:login')
+
+    ptrip = get_object_or_404(PotentialTrip, id=ptrip_id)
+    if ptrip.created_by_id != current_user.id:
+        return HttpResponseForbidden("Only the organizer can update polls.")
+
+    poll = get_object_or_404(TripPoll, id=poll_id, potential_trip=ptrip)
+    poll.is_active = not poll.is_active
+    poll.save(update_fields=['is_active', 'updated_at'])
+    messages.success(request, f"Poll '{poll.title}' {'reopened' if poll.is_active else 'closed'}.")
+    return redirect(f"{reverse('core:potential_trip_workspace', args=[ptrip.id])}#poll-{poll.id}")
+
+
+@require_POST
+def delete_trip_poll_view(request, ptrip_id, poll_id):
+    """Deletes a specific TripPoll (keeps shared PotentialTrip dimension ideas intact)."""
+    current_user = get_current_user(request)
+    if not current_user:
+        return redirect('core:login')
+
+    ptrip = get_object_or_404(PotentialTrip, id=ptrip_id)
+    if ptrip.created_by_id != current_user.id:
+        return HttpResponseForbidden("Only the organizer can delete polls.")
+
+    poll = get_object_or_404(TripPoll, id=poll_id, potential_trip=ptrip)
+    title = poll.title
+    poll.delete()
+    messages.success(request, f"Removed poll '{title}'.")
     return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
 
 
 def potential_trip_workspace_view(request, ptrip_id):
-    """Organizer workspace for configuring options, toggling dimensions, reviewing consensus, and converting."""
+    """
+    Main Potential Trip page:
+    - Shows trip name + optional date, place, description
+    - Vertically displays ONLY the Sonderring dimensions (Stay, Move, Taste, Play) that have ideas added
+    - If no dimension ideas have been added, shows only the 'Add ideas' dropdown button
+    - Lists specific polls created for this Potential Trip (with Create Poll button to pick ideas & questions)
+    """
     current_user = get_current_user(request)
     if not current_user:
         login_url = reverse('core:login')
@@ -540,22 +1304,73 @@ def potential_trip_workspace_view(request, ptrip_id):
         messages.error(request, "You do not have permission to manage this Potential Trip.")
         return redirect('core:potential_trips_list')
 
-    organizer_participant = PollParticipant.objects.filter(potential_trip=ptrip, user=current_user).first()
-    ctx = _build_poll_context(ptrip, active_participant=organizer_participant)
+    organizer_participant = PollParticipant.objects.filter(potential_trip=ptrip, poll__isnull=True, user=current_user).first()
+    ctx = _build_poll_context(ptrip, active_participant=organizer_participant, poll=None)
     public_poll_url = request.build_absolute_uri(reverse('core:public_poll', args=[ptrip.share_token]))
+
+    # Build vertical idea sections (ONLY dimensions that actually have added ideas!)
+    all_dim_options = list(
+        ptrip.options
+        .filter(section__in=DIMENSION_ORDER)
+        .select_related('added_by_user', 'added_by_participant')
+        .prefetch_related('votes__participant', 'comments', 'included_in_polls')
+        .order_by('created_at')
+    )
+    dim_grouped = {k: [] for k in DIMENSION_ORDER}
+    total_all_participants = ptrip.participants.count()
+    for opt in all_dim_options:
+        enriched = _enrich_option(opt, {}, ptrip, total_all_participants)
+        enriched['poll_titles'] = [p.title for p in opt.included_in_polls.all()]
+        dim_grouped[opt.section].append(enriched)
+
+    idea_sections = []
+    all_ideas = []
+    for dim_key in DIMENSION_ORDER:
+        items = sorted(dim_grouped[dim_key], key=lambda x: (-x['score'], -x['positive_count'], x['obj'].created_at))
+        if items:
+            idea_sections.append({
+                **SECTION_META[dim_key],
+                'options': items,
+            })
+            for item in items:
+                all_ideas.append({**item, 'section_meta': SECTION_META[dim_key]})
+
+    # Build specific TripPolls for this PotentialTrip
+    polls_data = []
+    for p in ptrip.polls.prefetch_related('selected_options').all():
+        p_ctx = _build_poll_context(ptrip, active_participant=None, poll=p)
+        p_ctx['public_url'] = request.build_absolute_uri(reverse('core:public_poll', args=[p.share_token]))
+        p_ctx['edit_payload_json'] = _serialize_poll_for_edit(ptrip, p_ctx, poll=p)
+        polls_data.append(p_ctx)
+
+    # Detect whether this PotentialTrip has legacy inline poll data (from before TripPoll)
+    has_legacy_poll_data = bool(
+        ctx['date_options'] or ctx['place_options'] or ptrip.enable_flexibility or ptrip.enable_transport_time or ptrip.enable_constraints
+    )
+    legacy_poll_edit_json = _serialize_poll_for_edit(ptrip, ctx, poll=None) if has_legacy_poll_data else ''
+
+    # Also update convertible_options so ALL dimension ideas across the PotentialTrip are available for TripSpace conversion
+    ctx['convertible_options'] = all_ideas
 
     ctx.update({
         'current_user': current_user,
         'all_users': get_demo_users(),
         'public_poll_url': public_poll_url,
         'organizer_participant': organizer_participant,
+        'idea_sections': idea_sections,
+        'all_ideas': all_ideas,
+        'has_any_ideas': len(all_ideas) > 0,
+        'polls_data': polls_data,
+        'has_polls': len(polls_data) > 0,
+        'has_legacy_poll_data': has_legacy_poll_data,
+        'legacy_poll_edit_json': legacy_poll_edit_json,
     })
     return render(request, 'potential_trip_workspace.html', ctx)
 
 
 @require_POST
 def edit_potential_trip_view(request, ptrip_id):
-    """Updates PotentialTrip metadata, cost per night, total cost, additional notes, and settings."""
+    """Updates PotentialTrip name, optional date/place/description, and settings."""
     current_user = get_current_user(request)
     if not current_user:
         return redirect('core:login')
@@ -566,36 +1381,88 @@ def edit_potential_trip_view(request, ptrip_id):
 
     title = request.POST.get('title', '').strip()
     if not title:
-        messages.error(request, "Title is required.")
+        messages.error(request, "Trip name is required.")
         return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
 
-    cost_per_night, err1 = _parse_decimal(request.POST.get('cost_per_night'))
-    total_cost, err2 = _parse_decimal(request.POST.get('total_cost'))
-    if err1 or err2:
-        messages.error(request, err1 or err2)
-        return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
+    if 'start_date' in request.POST or 'end_date' in request.POST:
+        s_date = parse_date(request.POST.get('start_date', '').strip()) if request.POST.get('start_date') else None
+        e_date = parse_date(request.POST.get('end_date', '').strip()) if request.POST.get('end_date') else None
+        if s_date and e_date and e_date < s_date:
+            messages.error(request, "End date cannot be before start date.")
+            return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
+        ptrip.start_date = s_date
+        ptrip.end_date = e_date
 
-    ptrip.title = title
+    if 'location' in request.POST:
+        ptrip.location = request.POST.get('location', '').strip()[:255] or None
+
+    if 'cost_per_night' in request.POST:
+        cost_per_night, err1 = _parse_decimal(request.POST.get('cost_per_night'))
+        if err1:
+            messages.error(request, err1)
+            return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
+        ptrip.cost_per_night = cost_per_night
+
+    if 'total_cost' in request.POST:
+        total_cost, err2 = _parse_decimal(request.POST.get('total_cost'))
+        if err2:
+            messages.error(request, err2)
+            return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
+        ptrip.total_cost = total_cost
+
+    # Optional Flexibility settings update (legacy poll)
+    if 'flexibility_section_present' in request.POST:
+        enable_flex = ('enable_flexibility' in request.POST)
+        if enable_flex:
+            flex_opts, flex_err = _parse_flexibility_options(request)
+            if flex_err:
+                messages.error(request, flex_err)
+                return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
+            if len(flex_opts) < 2:
+                messages.error(request, "Flexibility requires at least 2 start/end day-of-week options.")
+                return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
+            ptrip.enable_flexibility = True
+            ptrip.flexibility_options = flex_opts
+        else:
+            ptrip.enable_flexibility = False
+
+    # Optional Max Transport Time settings update (legacy poll)
+    if 'transport_section_present' in request.POST:
+        enable_tt = ('enable_transport_time' in request.POST)
+        if enable_tt:
+            tt_mode, tt_opts, tt_err = _parse_transport_time_options(request)
+            if tt_err:
+                messages.error(request, tt_err)
+                return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
+            ptrip.enable_transport_time = True
+            ptrip.transport_time_mode = tt_mode
+            ptrip.transport_time_options = tt_opts
+        else:
+            ptrip.enable_transport_time = False
+
+    ptrip.title = title[:150]
     ptrip.description = request.POST.get('description', '').strip() or None
-    ptrip.cost_per_night = cost_per_night
-    ptrip.total_cost = total_cost
-    ptrip.currency = request.POST.get('currency', ptrip.currency or 'USD').strip()[:3] or 'USD'
-    ptrip.additional_notes = request.POST.get('additional_notes', '').strip() or None
-    ptrip.allow_guest_options = ('allow_guest_options' in request.POST)
-    ptrip.show_voter_names = ('show_voter_names' in request.POST)
+    if 'currency' in request.POST:
+        ptrip.currency = request.POST.get('currency', ptrip.currency or 'USD').strip()[:3] or 'USD'
+    if 'additional_notes' in request.POST:
+        ptrip.additional_notes = request.POST.get('additional_notes', '').strip() or None
+    if 'allow_guest_options' in request.POST or 'flexibility_section_present' in request.POST:
+        ptrip.allow_guest_options = ('allow_guest_options' in request.POST)
+    if 'show_voter_names' in request.POST or 'flexibility_section_present' in request.POST:
+        ptrip.show_voter_names = ('show_voter_names' in request.POST)
 
     new_status = request.POST.get('status', '').strip()
     if ptrip.status != 'CONVERTED' and new_status in ('POLLING', 'DATES_LOCKED', 'ARCHIVED'):
         ptrip.status = new_status
 
     ptrip.save()
-    messages.success(request, "Potential Trip settings updated.")
+    messages.success(request, "Potential Trip updated.")
     return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
 
 
 @require_POST
 def toggle_potential_trip_section_view(request, ptrip_id):
-    """Enables or disables a poll section (dates, places, constraints, stay, move, taste, play)."""
+    """Enables or disables a poll section (dates, places, flexibility, transport_time, stay, move, taste, play)."""
     current_user = get_current_user(request)
     if not current_user:
         return JsonResponse({'error': 'Authentication required'}, status=401)
@@ -620,20 +1487,32 @@ def toggle_potential_trip_section_view(request, ptrip_id):
     else:
         new_val = not getattr(ptrip, field_name)
 
+    update_fields = [field_name, 'updated_at']
+    if slug == 'flexibility' and new_val and len(ptrip.flexibility_options or []) < 2:
+        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            return JsonResponse({'error': 'Add at least 2 flexibility options in Poll Settings first.'}, status=400)
+        messages.error(request, "Add at least 2 flexibility options (start & end day of week) in Poll Settings to enable Flexibility.")
+        return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
+
+    if slug == 'transport_time' and new_val and not ptrip.transport_time_options:
+        ptrip.transport_time_mode = 'STANDARD'
+        ptrip.transport_time_options = list(STANDARD_TRANSPORT_TIME_OPTIONS)
+        update_fields.extend(['transport_time_mode', 'transport_time_options'])
+
     setattr(ptrip, field_name, new_val)
-    ptrip.save(update_fields=[field_name, 'updated_at'])
+    ptrip.save(update_fields=update_fields)
 
     if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
         return JsonResponse({'section': slug, 'enabled': new_val})
 
-    label = slug.capitalize()
+    label = slug.replace('_', ' ').title()
     messages.success(request, f"{label} section {'enabled' if new_val else 'hidden'} on this poll.")
     return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
 
 
 @require_POST
 def add_poll_option_view(request, ptrip_id):
-    """Organizer adds an option (date, place, or dimension option with cost_per_night, total_cost, additional_notes)."""
+    """Organizer adds an option. For DATE options: required start & end date, optional title, no other fields."""
     current_user = get_current_user(request)
     if not current_user:
         return redirect('core:login')
@@ -647,56 +1526,82 @@ def add_poll_option_view(request, ptrip_id):
         messages.error(request, "Invalid option section.")
         return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
 
+    target_poll = None
+    poll_id = request.POST.get('poll_id', '').strip()
+    if poll_id:
+        target_poll = get_object_or_404(TripPoll, id=poll_id, potential_trip=ptrip)
+
     title = request.POST.get('title', '').strip()
     start_date = parse_date(request.POST.get('start_date', '').strip()) if request.POST.get('start_date') else None
     end_date = parse_date(request.POST.get('end_date', '').strip()) if request.POST.get('end_date') else None
 
-    if start_date and end_date and end_date < start_date:
-        messages.error(request, "End date cannot be before start date.")
-        return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
+    if section == 'DATE':
+        if not start_date or not end_date:
+            messages.error(request, "Both start date and end date are required for availability date options.")
+            return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
+        if end_date < start_date:
+            messages.error(request, "End date cannot be before start date.")
+            return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
+        title = _format_date_range_label(start_date, end_date)
+        PollOption.objects.create(
+            potential_trip=ptrip,
+            poll=target_poll,
+            section='DATE',
+            title=title[:150],
+            start_date=start_date,
+            end_date=end_date,
+            added_by_user=current_user,
+        )
+        if target_poll and not target_poll.enable_dates:
+            target_poll.enable_dates = True
+            target_poll.save(update_fields=['enable_dates', 'updated_at'])
+    else:
+        if start_date and end_date and end_date < start_date:
+            messages.error(request, "End date cannot be before start date.")
+            return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
+        if not title:
+            messages.error(request, "Option title is required.")
+            return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
 
-    # Auto-build title for DATE options if start/end dates provided without custom title
-    if not title and section == 'DATE' and start_date:
-        if end_date:
-            title = f"{start_date.strftime('%b %d')} – {end_date.strftime('%b %d, %Y')}"
-        else:
-            title = start_date.strftime('%b %d, %Y')
+        cost_per_night, err1 = _parse_decimal(request.POST.get('cost_per_night'))
+        total_cost, err2 = _parse_decimal(request.POST.get('total_cost'))
+        if err1 or err2:
+            messages.error(request, err1 or err2)
+            return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
 
-    if not title:
-        messages.error(request, "Option title is required.")
-        return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
+        created_opt = PollOption.objects.create(
+            potential_trip=ptrip,
+            poll=target_poll if section == 'PLACE' else None,
+            section=section,
+            title=title[:150],
+            subtitle=request.POST.get('subtitle', '').strip()[:150] or None,
+            item_subtype=request.POST.get('item_subtype', '').strip()[:50] or None,
+            start_date=start_date,
+            end_date=end_date,
+            location=request.POST.get('location', '').strip()[:255] or None,
+            link=request.POST.get('link', '').strip() or None,
+            cost_per_night=cost_per_night,
+            total_cost=total_cost,
+            currency=request.POST.get('currency', ptrip.currency or 'USD').strip()[:3] or 'USD',
+            additional_notes=request.POST.get('additional_notes', '').strip() or None,
+            added_by_user=current_user,
+        )
+        if target_poll and section == 'PLACE' and not target_poll.enable_places:
+            target_poll.enable_places = True
+            target_poll.save(update_fields=['enable_places', 'updated_at'])
+        elif target_poll and section in DIMENSION_ORDER:
+            target_poll.selected_options.add(created_opt)
 
-    cost_per_night, err1 = _parse_decimal(request.POST.get('cost_per_night'))
-    total_cost, err2 = _parse_decimal(request.POST.get('total_cost'))
-    if err1 or err2:
-        messages.error(request, err1 or err2)
-        return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
-
-    PollOption.objects.create(
-        potential_trip=ptrip,
-        section=section,
-        title=title[:150],
-        subtitle=request.POST.get('subtitle', '').strip()[:150] or None,
-        item_subtype=request.POST.get('item_subtype', '').strip()[:50] or None,
-        start_date=start_date,
-        end_date=end_date,
-        location=request.POST.get('location', '').strip()[:255] or None,
-        link=request.POST.get('link', '').strip() or None,
-        cost_per_night=cost_per_night,
-        total_cost=total_cost,
-        currency=request.POST.get('currency', ptrip.currency or 'USD').strip()[:3] or 'USD',
-        additional_notes=request.POST.get('additional_notes', '').strip() or None,
-        added_by_user=current_user,
-    )
-
-    # Auto-enable the section if organizer adds an option to it
-    toggle_field = SECTION_META[section]['toggle_field']
-    if not getattr(ptrip, toggle_field):
-        setattr(ptrip, toggle_field, True)
-        ptrip.save(update_fields=[toggle_field, 'updated_at'])
+    # Auto-enable the section on ptrip for legacy compatibility
+    if not target_poll:
+        toggle_field = SECTION_META[section]['toggle_field']
+        if not getattr(ptrip, toggle_field):
+            setattr(ptrip, toggle_field, True)
+            ptrip.save(update_fields=[toggle_field, 'updated_at'])
 
     messages.success(request, f"Added '{title}' to {SECTION_META[section]['label']}.")
-    return redirect(f"{reverse('core:potential_trip_workspace', args=[ptrip.id])}#section-{SECTION_META[section]['slug']}")
+    anchor = f"#poll-{target_poll.id}" if target_poll else f"#section-{SECTION_META[section]['slug']}"
+    return redirect(f"{reverse('core:potential_trip_workspace', args=[ptrip.id])}{anchor}")
 
 
 @require_POST
@@ -712,33 +1617,51 @@ def edit_poll_option_view(request, ptrip_id, option_id):
 
     option = get_object_or_404(PollOption, id=option_id, potential_trip=ptrip)
     title = request.POST.get('title', '').strip()
-    if not title:
-        messages.error(request, "Option title cannot be empty.")
-        return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
-
     start_date = parse_date(request.POST.get('start_date', '').strip()) if request.POST.get('start_date') else None
     end_date = parse_date(request.POST.get('end_date', '').strip()) if request.POST.get('end_date') else None
-    if start_date and end_date and end_date < start_date:
-        messages.error(request, "End date cannot be before start date.")
-        return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
 
-    cost_per_night, err1 = _parse_decimal(request.POST.get('cost_per_night'))
-    total_cost, err2 = _parse_decimal(request.POST.get('total_cost'))
-    if err1 or err2:
-        messages.error(request, err1 or err2)
-        return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
+    if option.section == 'DATE':
+        if not start_date or not end_date:
+            messages.error(request, "Both start date and end date are required for availability date options.")
+            return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
+        if end_date < start_date:
+            messages.error(request, "End date cannot be before start date.")
+            return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
+        option.title = _format_date_range_label(start_date, end_date)[:150]
+        option.start_date = start_date
+        option.end_date = end_date
+        option.subtitle = None
+        option.location = None
+        option.link = None
+        option.cost_per_night = None
+        option.total_cost = None
+        option.additional_notes = None
+        option.save()
+    else:
+        if not title:
+            messages.error(request, "Option title cannot be empty.")
+            return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
+        if start_date and end_date and end_date < start_date:
+            messages.error(request, "End date cannot be before start date.")
+            return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
 
-    option.title = title[:150]
-    option.subtitle = request.POST.get('subtitle', '').strip()[:150] or None
-    option.item_subtype = request.POST.get('item_subtype', '').strip()[:50] or None
-    option.start_date = start_date
-    option.end_date = end_date
-    option.location = request.POST.get('location', '').strip()[:255] or None
-    option.link = request.POST.get('link', '').strip() or None
-    option.cost_per_night = cost_per_night
-    option.total_cost = total_cost
-    option.additional_notes = request.POST.get('additional_notes', '').strip() or None
-    option.save()
+        cost_per_night, err1 = _parse_decimal(request.POST.get('cost_per_night'))
+        total_cost, err2 = _parse_decimal(request.POST.get('total_cost'))
+        if err1 or err2:
+            messages.error(request, err1 or err2)
+            return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
+
+        option.title = title[:150]
+        option.subtitle = request.POST.get('subtitle', '').strip()[:150] or None
+        option.item_subtype = request.POST.get('item_subtype', '').strip()[:50] or None
+        option.start_date = start_date
+        option.end_date = end_date
+        option.location = request.POST.get('location', '').strip()[:255] or None
+        option.link = request.POST.get('link', '').strip() or None
+        option.cost_per_night = cost_per_night
+        option.total_cost = total_cost
+        option.additional_notes = request.POST.get('additional_notes', '').strip() or None
+        option.save()
 
     messages.success(request, f"Updated '{option.title}'.")
     return redirect(f"{reverse('core:potential_trip_workspace', args=[ptrip.id])}#section-{SECTION_META[option.section]['slug']}")
@@ -866,7 +1789,10 @@ def convert_potential_trip_view(request, ptrip_id):
     title = request.POST.get('title', '').strip() or ptrip.title
     location = request.POST.get('location', '').strip()
     if not location:
-        location = ptrip.locked_place_option.title if ptrip.locked_place_option else "Location TBD"
+        location = (
+            ptrip.locked_place_option.title if ptrip.locked_place_option
+            else (ptrip.location or "Location TBD")
+        )
 
     desc_parts = []
     submitted_desc = request.POST.get('description', '').strip()
@@ -886,6 +1812,9 @@ def convert_potential_trip_view(request, ptrip_id):
     if not start_date and ptrip.locked_date_option and ptrip.locked_date_option.start_date:
         start_date = ptrip.locked_date_option.start_date
         end_date = ptrip.locked_date_option.end_date or start_date
+    elif not start_date and ptrip.start_date:
+        start_date = ptrip.start_date
+        end_date = ptrip.end_date or start_date
 
     raw_year = request.POST.get('year', '').strip()
     try:
@@ -1114,16 +2043,16 @@ def delete_potential_trip_view(request, ptrip_id):
 def public_poll_view(request, share_token):
     """
     Zero-signup public voting & commenting page for non-users (and signed-in friends).
+    Supports both specific TripPoll tokens and legacy PotentialTrip tokens.
     Never exposes private TripSpace data even after conversion.
     """
-    ptrip = get_object_or_404(
-        PotentialTrip.objects.select_related('created_by', 'locked_date_option', 'locked_place_option', 'converted_trip'),
-        share_token=share_token
-    )
-    current_user = get_current_user(request)
-    participant = _get_guest_participant(request, ptrip, current_user=current_user)
+    ptrip, poll = _resolve_public_poll(share_token)
+    poll_obj = poll if poll is not None else ptrip
 
-    ctx = _build_poll_context(ptrip, active_participant=participant)
+    current_user = get_current_user(request)
+    participant = _get_guest_participant(request, ptrip, current_user=current_user, poll=poll)
+
+    ctx = _build_poll_context(ptrip, active_participant=participant, poll=poll)
 
     # Check if logged-in viewer is a member of the converted TripSpace (safe link display only)
     can_view_converted_trip = False
@@ -1137,7 +2066,7 @@ def public_poll_view(request, share_token):
     edit_link = None
     if participant:
         edit_link = request.build_absolute_uri(
-            f"{reverse('core:public_poll', args=[ptrip.share_token])}?edit={participant.edit_token}"
+            f"{reverse('core:public_poll', args=[poll_obj.share_token])}?edit={participant.edit_token}"
         )
 
     ctx.update({
@@ -1149,22 +2078,22 @@ def public_poll_view(request, share_token):
     })
 
     response = render(request, 'public_potential_trip.html', ctx)
-    # Persist cookie if visitor arrived via ?edit=<token>
     if participant and request.GET.get('edit'):
-        _attach_participant_cookie(response, ptrip, participant)
+        _attach_participant_cookie(response, ptrip, participant, poll=poll)
     return response
 
 
 @require_POST
 def public_poll_submit_view(request, share_token):
     """
-    Submits or updates votes (and optional constraints) from a non-user or logged-in user.
-    Supports both full-form POST and instant AJAX single-vote toggle.
+    Submits or updates votes (and optional flexibility/transport time) from a non-user or logged-in user.
+    Supports both specific TripPoll tokens and legacy PotentialTrip tokens.
     """
-    ptrip = get_object_or_404(PotentialTrip, share_token=share_token)
+    ptrip, poll = _resolve_public_poll(share_token)
+    poll_obj = poll if poll is not None else ptrip
     is_ajax = request.headers.get('X-Requested-With') == 'XMLHttpRequest'
 
-    if not ptrip.is_open:
+    if not poll_obj.is_open:
         if is_ajax:
             return JsonResponse({'error': 'This poll is closed.'}, status=400)
         messages.error(request, "This poll is no longer accepting responses.")
@@ -1177,7 +2106,7 @@ def public_poll_submit_view(request, share_token):
         return redirect(f"{reverse('core:public_poll', args=[share_token])}?saved=1")
 
     # Basic IP rate limit for public abuse protection
-    rate_key = f"poll_vote_rl:{ptrip.id}:{get_client_ip(request)}"
+    rate_key = f"poll_vote_rl:{poll_obj.id}:{get_client_ip(request)}"
     if is_rate_limited(rate_key, max_attempts=120):
         if is_ajax:
             return JsonResponse({'error': 'Too many requests. Please slow down.'}, status=429)
@@ -1186,40 +2115,63 @@ def public_poll_submit_view(request, share_token):
     increment_rate_limit(rate_key, window_seconds=300)
 
     current_user = get_current_user(request)
-    participant = _get_guest_participant(request, ptrip, current_user=current_user)
+    participant = _get_guest_participant(request, ptrip, current_user=current_user, poll=poll)
 
     display_name = request.POST.get('display_name', '').strip()
-    email = request.POST.get('email', '').strip() or None
+
+    single_option_id = request.POST.get('option_id', '').strip()
+    single_value = request.POST.get('vote_value', '').strip().upper()
+
+    if poll is not None:
+        seen_ids = set()
+        all_options = []
+        for o in list(poll.poll_options.all()) + list(poll.selected_options.all()):
+            if o.id not in seen_ids:
+                seen_ids.add(o.id)
+                all_options.append(o)
+    else:
+        all_options = list(ptrip.options.filter(poll__isnull=True))
+
+    if not single_option_id and poll_obj.enable_dates:
+        date_opts = [o for o in all_options if o.section == 'DATE']
+        if date_opts:
+            existing_date_votes = set()
+            if participant:
+                existing_date_votes = set(
+                    PollVote.objects.filter(
+                        participant=participant,
+                        option__in=date_opts
+                    ).values_list('option_id', flat=True)
+                )
+            missing_dates = []
+            for d_opt in date_opts:
+                submitted = request.POST.get(f'vote_{d_opt.id}', '').strip().upper()
+                if submitted not in PollVote.VALID_BY_SECTION['DATE'] and d_opt.id not in existing_date_votes:
+                    missing_dates.append(d_opt.title)
+            if missing_dates:
+                err_msg = "Please select your availability for every date row."
+                if is_ajax:
+                    return JsonResponse({'error': err_msg}, status=400)
+                messages.error(request, err_msg)
+                return redirect('core:public_poll', share_token=share_token)
 
     if participant is None:
         if not display_name and current_user:
             display_name = current_user.full_name or current_user.handle
         if not display_name:
-            if is_ajax:
-                return JsonResponse({'error': 'Please enter your name first to vote.'}, status=400)
-            messages.error(request, "Please enter your name so the group knows who voted.")
-            return redirect('core:public_poll', share_token=share_token)
+            display_name = _next_anonymous_name(ptrip, poll=poll)
 
         participant = PollParticipant.objects.create(
             potential_trip=ptrip,
+            poll=poll,
             user=current_user if current_user else None,
             display_name=display_name[:100],
-            email=email or (current_user.email if current_user else None),
+            email=(current_user.email if current_user else None),
         )
     else:
-        changed = False
         if display_name and display_name != participant.display_name:
             participant.display_name = display_name[:100]
-            changed = True
-        if email is not None and email != participant.email:
-            participant.email = email
-            changed = True
-        if changed:
-            participant.save(update_fields=['display_name', 'email', 'updated_at'])
-
-    # Handle single-option AJAX toggle OR full-form batch vote submission
-    single_option_id = request.POST.get('option_id', '').strip()
-    single_value = request.POST.get('vote_value', '').strip().upper()
+            participant.save(update_fields=['display_name', 'updated_at'])
 
     if single_option_id:
         option = get_object_or_404(PollOption, id=single_option_id, potential_trip=ptrip)
@@ -1228,17 +2180,23 @@ def public_poll_submit_view(request, share_token):
             PollVote.objects.filter(option=option, participant=participant).delete()
             new_value = ''
         elif single_value in valid_values:
-            existing = PollVote.objects.filter(option=option, participant=participant).first()
-            if existing and existing.value == single_value and request.POST.get('toggle') == '1':
-                existing.delete()
-                new_value = ''
+            if option.section == 'PLACE':
+                existing = PollVote.objects.filter(option=option, participant=participant, value=single_value).first()
+                if existing and request.POST.get('toggle') == '1':
+                    existing.delete()
+                    new_value = ''
+                else:
+                    PollVote.objects.get_or_create(option=option, participant=participant, value=single_value)
+                    new_value = single_value
             else:
-                PollVote.objects.update_or_create(
-                    option=option,
-                    participant=participant,
-                    defaults={'value': single_value}
-                )
-                new_value = single_value
+                existing = PollVote.objects.filter(option=option, participant=participant).first()
+                if existing and existing.value == single_value and request.POST.get('toggle') == '1':
+                    existing.delete()
+                    new_value = ''
+                else:
+                    PollVote.objects.filter(option=option, participant=participant).exclude(value=single_value).delete()
+                    PollVote.objects.get_or_create(option=option, participant=participant, value=single_value)
+                    new_value = single_value
         else:
             if is_ajax:
                 return JsonResponse({'error': 'Invalid vote value.'}, status=400)
@@ -1256,52 +2214,79 @@ def public_poll_submit_view(request, share_token):
                 'net_score': counts.get('UP', 0) - counts.get('DOWN', 0),
                 'participant_name': participant.display_name,
             })
-            return _attach_participant_cookie(resp, ptrip, participant)
+            return _attach_participant_cookie(resp, ptrip, participant, poll=poll)
 
         resp = redirect(f"{reverse('core:public_poll', args=[share_token])}?saved=1")
-        return _attach_participant_cookie(resp, ptrip, participant)
+        return _attach_participant_cookie(resp, ptrip, participant, poll=poll)
 
-    # Full-form submission: process all vote_<uuid> fields + optional constraints
-    options_by_id = {str(o.id): o for o in ptrip.options.all()}
-    for key, val in request.POST.items():
-        if not key.startswith('vote_'):
-            continue
-        opt_id = key[len('vote_'):]
-        opt = options_by_id.get(opt_id)
-        if not opt:
-            continue
-        cleaned_val = val.strip().upper()
-        if not cleaned_val:
-            continue
-        if cleaned_val in PollVote.VALID_BY_SECTION.get(opt.section, set()):
-            PollVote.objects.update_or_create(
-                option=opt,
-                participant=participant,
-                defaults={'value': cleaned_val}
-            )
+    # Full-form submission
+    places_grid_present = request.POST.get('places_grid_present') == '1'
 
-    if ptrip.enable_constraints:
-        pref_len = request.POST.get('preferred_length', '').strip()[:100]
-        travel_tol = request.POST.get('travel_time_tolerance', '').strip()[:100]
-        c_notes = request.POST.get('constraint_notes', '').strip()
-        if 'preferred_length' in request.POST:
+    with transaction.atomic():
+        for opt in all_options:
+            key = f'vote_{opt.id}'
+            valid_values = PollVote.VALID_BY_SECTION.get(opt.section, set())
+
+            if opt.section == 'PLACE':
+                if key in request.POST or places_grid_present:
+                    submitted_vals = {
+                        v.strip().upper()
+                        for v in request.POST.getlist(key)
+                        if v.strip().upper() in valid_values
+                    }
+                    PollVote.objects.filter(option=opt, participant=participant).exclude(value__in=submitted_vals).delete()
+                    for val in submitted_vals:
+                        PollVote.objects.get_or_create(option=opt, participant=participant, value=val)
+            else:
+                if key in request.POST:
+                    cleaned_val = request.POST.get(key, '').strip().upper()
+                    if cleaned_val in valid_values:
+                        PollVote.objects.filter(option=opt, participant=participant).exclude(value=cleaned_val).delete()
+                        PollVote.objects.get_or_create(option=opt, participant=participant, value=cleaned_val)
+
+        # Flexibility (dropdown checkbox) & Max Transport Time (dropdown) + legacy constraints
+        update_fields = []
+        legacy_constraints = (poll is None and ptrip.enable_constraints)
+        if poll_obj.enable_flexibility:
+            allowed_flex = {
+                (item.get('label') if isinstance(item, dict) else str(item))
+                for item in (poll_obj.flexibility_options or [])
+            }
+            raw_flex = [v.strip()[:100] for v in request.POST.getlist('flexibility_choices') if v.strip()]
+            selected_flex = [v for v in raw_flex if v in allowed_flex] if allowed_flex else raw_flex
+            participant.flexibility_selections = selected_flex
+            participant.preferred_length = ', '.join(selected_flex)[:100] if selected_flex else None
+            update_fields.extend(['flexibility_selections', 'preferred_length'])
+        elif legacy_constraints and 'preferred_length' in request.POST:
+            pref_len = request.POST.get('preferred_length', '').strip()[:100]
             participant.preferred_length = pref_len or None
-        if 'travel_time_tolerance' in request.POST:
-            participant.travel_time_tolerance = travel_tol or None
-        if 'constraint_notes' in request.POST:
-            participant.constraint_notes = c_notes or None
-        participant.save(update_fields=['preferred_length', 'travel_time_tolerance', 'constraint_notes', 'updated_at'])
+            update_fields.append('preferred_length')
 
-    messages.success(request, f"Thanks, {participant.display_name}! Your responses have been saved.")
+        if (poll_obj.enable_transport_time or legacy_constraints) and 'travel_time_tolerance' in request.POST:
+            travel_tol = request.POST.get('travel_time_tolerance', '').strip()[:100]
+            participant.travel_time_tolerance = travel_tol or None
+            update_fields.append('travel_time_tolerance')
+
+        if legacy_constraints and 'constraint_notes' in request.POST:
+            c_notes = request.POST.get('constraint_notes', '').strip()
+            participant.constraint_notes = c_notes or None
+            update_fields.append('constraint_notes')
+
+        if update_fields:
+            update_fields.append('updated_at')
+            participant.save(update_fields=list(dict.fromkeys(update_fields)))
+
+    messages.success(request, "Your poll responses have been saved!")
     resp = redirect(f"{reverse('core:public_poll', args=[share_token])}?saved=1")
-    return _attach_participant_cookie(resp, ptrip, participant)
+    return _attach_participant_cookie(resp, ptrip, participant, poll=poll)
 
 
 @require_POST
 def public_poll_comment_view(request, share_token):
     """Non-user or logged-in user posts a comment on an option or general poll thread."""
-    ptrip = get_object_or_404(PotentialTrip, share_token=share_token)
-    if not ptrip.is_open:
+    ptrip, poll = _resolve_public_poll(share_token)
+    poll_obj = poll if poll is not None else ptrip
+    if not poll_obj.is_open:
         messages.error(request, "This poll is closed for new comments.")
         return redirect('core:public_poll', share_token=share_token)
 
@@ -1314,17 +2299,17 @@ def public_poll_comment_view(request, share_token):
         return redirect('core:public_poll', share_token=share_token)
 
     current_user = get_current_user(request)
-    participant = _get_guest_participant(request, ptrip, current_user=current_user)
+    participant = _get_guest_participant(request, ptrip, current_user=current_user, poll=poll)
     display_name = request.POST.get('display_name', '').strip()
 
     if participant is None:
         if not display_name and current_user:
             display_name = current_user.full_name or current_user.handle
         if not display_name:
-            messages.error(request, "Please include your name to post a comment.")
-            return redirect('core:public_poll', share_token=share_token)
+            display_name = _next_anonymous_name(ptrip, poll=poll)
         participant = PollParticipant.objects.create(
             potential_trip=ptrip,
+            poll=poll,
             user=current_user if current_user else None,
             display_name=display_name[:100],
             email=current_user.email if current_user else None,
@@ -1337,6 +2322,7 @@ def public_poll_comment_view(request, share_token):
 
     PollComment.objects.create(
         potential_trip=ptrip,
+        poll=poll,
         option=option,
         participant=participant,
         author_user=current_user if current_user else None,
@@ -1347,14 +2333,15 @@ def public_poll_comment_view(request, share_token):
     messages.success(request, "Comment added!")
     anchor = f"#option-{option.id}" if option else "#general-discussion"
     resp = redirect(f"{reverse('core:public_poll', args=[share_token])}{anchor}")
-    return _attach_participant_cookie(resp, ptrip, participant)
+    return _attach_participant_cookie(resp, ptrip, participant, poll=poll)
 
 
 @require_POST
 def public_poll_suggest_option_view(request, share_token):
-    """Allows non-users to suggest an option (including cost_per_night, total_cost, additional_notes) when enabled."""
-    ptrip = get_object_or_404(PotentialTrip, share_token=share_token)
-    if not ptrip.is_open or not ptrip.allow_guest_options:
+    """Allows non-users to suggest an option when enabled."""
+    ptrip, poll = _resolve_public_poll(share_token)
+    poll_obj = poll if poll is not None else ptrip
+    if not poll_obj.is_open or not poll_obj.allow_guest_options:
         messages.error(request, "Guest suggestions are not enabled on this poll.")
         return redirect('core:public_poll', share_token=share_token)
 
@@ -1362,22 +2349,22 @@ def public_poll_suggest_option_view(request, share_token):
         return redirect('core:public_poll', share_token=share_token)
 
     section = request.POST.get('section', '').strip().upper()
-    if section not in SECTION_META or not ptrip.is_section_enabled(section):
+    if section not in SECTION_META or not poll_obj.is_section_enabled(section):
         messages.error(request, "That section is not open for suggestions.")
         return redirect('core:public_poll', share_token=share_token)
 
     current_user = get_current_user(request)
-    participant = _get_guest_participant(request, ptrip, current_user=current_user)
+    participant = _get_guest_participant(request, ptrip, current_user=current_user, poll=poll)
     display_name = request.POST.get('display_name', '').strip()
 
     if participant is None:
         if not display_name and current_user:
             display_name = current_user.full_name or current_user.handle
         if not display_name:
-            messages.error(request, "Please enter your name to suggest an option.")
-            return redirect('core:public_poll', share_token=share_token)
+            display_name = _next_anonymous_name(ptrip, poll=poll)
         participant = PollParticipant.objects.create(
             potential_trip=ptrip,
+            poll=poll,
             user=current_user if current_user else None,
             display_name=display_name[:100],
             email=current_user.email if current_user else None,
@@ -1386,59 +2373,78 @@ def public_poll_suggest_option_view(request, share_token):
     title = request.POST.get('title', '').strip()
     start_date = parse_date(request.POST.get('start_date', '').strip()) if request.POST.get('start_date') else None
     end_date = parse_date(request.POST.get('end_date', '').strip()) if request.POST.get('end_date') else None
-    if start_date and end_date and end_date < start_date:
-        messages.error(request, "End date cannot be before start date.")
-        return redirect('core:public_poll', share_token=share_token)
 
-    if not title and section == 'DATE' and start_date:
-        title = f"{start_date.strftime('%b %d')} – {end_date.strftime('%b %d, %Y')}" if end_date else start_date.strftime('%b %d, %Y')
+    if section == 'DATE':
+        if not start_date or not end_date:
+            messages.error(request, "Both start date and end date are required for a date suggestion.")
+            return redirect('core:public_poll', share_token=share_token)
+        if end_date < start_date:
+            messages.error(request, "End date cannot be before start date.")
+            return redirect('core:public_poll', share_token=share_token)
+        title = _format_date_range_label(start_date, end_date)
+        opt = PollOption.objects.create(
+            potential_trip=ptrip,
+            poll=poll,
+            section='DATE',
+            title=title[:150],
+            start_date=start_date,
+            end_date=end_date,
+            added_by_user=current_user if current_user else None,
+            added_by_participant=participant,
+        )
+    else:
+        if start_date and end_date and end_date < start_date:
+            messages.error(request, "End date cannot be before start date.")
+            return redirect('core:public_poll', share_token=share_token)
+        if not title:
+            messages.error(request, "Please provide a name for your suggestion.")
+            return redirect('core:public_poll', share_token=share_token)
 
-    if not title:
-        messages.error(request, "Please provide a title for your suggestion.")
-        return redirect('core:public_poll', share_token=share_token)
+        cost_per_night, err1 = _parse_decimal(request.POST.get('cost_per_night'))
+        total_cost, err2 = _parse_decimal(request.POST.get('total_cost'))
+        if err1 or err2:
+            messages.error(request, err1 or err2)
+            return redirect('core:public_poll', share_token=share_token)
 
-    cost_per_night, err1 = _parse_decimal(request.POST.get('cost_per_night'))
-    total_cost, err2 = _parse_decimal(request.POST.get('total_cost'))
-    if err1 or err2:
-        messages.error(request, err1 or err2)
-        return redirect('core:public_poll', share_token=share_token)
+        opt = PollOption.objects.create(
+            potential_trip=ptrip,
+            poll=poll if section == 'PLACE' else None,
+            section=section,
+            title=title[:150],
+            subtitle=request.POST.get('subtitle', '').strip()[:150] or None,
+            item_subtype=request.POST.get('item_subtype', '').strip()[:50] or None,
+            start_date=start_date,
+            end_date=end_date,
+            location=request.POST.get('location', '').strip()[:255] or None,
+            link=request.POST.get('link', '').strip() or None,
+            cost_per_night=cost_per_night,
+            total_cost=total_cost,
+            currency=ptrip.currency or 'USD',
+            additional_notes=request.POST.get('additional_notes', '').strip() or None,
+            added_by_user=current_user if current_user else None,
+            added_by_participant=participant,
+        )
+        if poll is not None and section in DIMENSION_ORDER:
+            poll.selected_options.add(opt)
 
-    opt = PollOption.objects.create(
-        potential_trip=ptrip,
-        section=section,
-        title=title[:150],
-        subtitle=request.POST.get('subtitle', '').strip()[:150] or None,
-        item_subtype=request.POST.get('item_subtype', '').strip()[:50] or None,
-        start_date=start_date,
-        end_date=end_date,
-        location=request.POST.get('location', '').strip()[:255] or None,
-        link=request.POST.get('link', '').strip() or None,
-        cost_per_night=cost_per_night,
-        total_cost=total_cost,
-        currency=ptrip.currency or 'USD',
-        additional_notes=request.POST.get('additional_notes', '').strip() or None,
-        added_by_user=current_user if current_user else None,
-        added_by_participant=participant,
-    )
-
-    # Auto-cast a positive vote from the person who suggested it
     default_vote = {'DATE': 'WORKS', 'PLACE': 'LOVE'}.get(section, 'UP')
-    PollVote.objects.update_or_create(
+    PollVote.objects.get_or_create(
         option=opt,
         participant=participant,
-        defaults={'value': default_vote}
+        value=default_vote,
     )
 
     messages.success(request, f"Added your suggestion '{opt.title}'!")
     resp = redirect(f"{reverse('core:public_poll', args=[share_token])}#option-{opt.id}")
-    return _attach_participant_cookie(resp, ptrip, participant)
+    return _attach_participant_cookie(resp, ptrip, participant, poll=poll)
 
 
 @require_POST
 def public_poll_switch_guest_view(request, share_token):
     """Clears the signed guest cookie so another person on the same device can vote."""
-    ptrip = get_object_or_404(PotentialTrip, share_token=share_token)
+    ptrip, poll = _resolve_public_poll(share_token)
+    cookie_target_id = poll.id if poll is not None else ptrip.id
     resp = redirect('core:public_poll', share_token=share_token)
-    resp.delete_cookie(_poll_cookie_name(ptrip.id))
+    resp.delete_cookie(_poll_cookie_name(cookie_target_id))
     messages.info(request, "Switched to a new guest ballot.")
     return resp

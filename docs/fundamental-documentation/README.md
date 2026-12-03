@@ -21,3 +21,4 @@ While top-level docs (`PRD.md`, `DATA_MODEL.md`, `PAGE_OUTLINE.md`) define activ
 | Document | Focus Area | Status | Key Topics |
 | :--- | :--- | :---: | :--- |
 | [`stay-time-attributes-architecture.md`](stay-time-attributes-architecture.md) | **Stay Dimension** | Canonical | Check-in / Check-out time extensibility, `DateTimeField` schema preservation, UI input separation, and `TASK-003` roadmap. |
+| [`gcp-deployment-guide.md`](gcp-deployment-guide.md) | **Cloud Infrastructure** | Implementation Guide | End-to-end Google Cloud deployment (Cloud Run, Cloud SQL, Cloud Storage, Secret Manager, Cloud Build, Custom Domain & Google OAuth). |

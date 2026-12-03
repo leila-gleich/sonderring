@@ -1193,9 +1193,21 @@ class PotentialTrip(models.Model):
         ('CONVERTED', 'Converted to TripSpace'),
         ('ARCHIVED', 'Closed'),
     ]
+    TRANSPORT_TIME_MODE_CHOICES = [
+        ('STANDARD', 'Standard Options'),
+        ('CUSTOM', 'Custom'),
+    ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     title = models.CharField(max_length=150)
+    location = models.CharField(
+        max_length=255,
+        blank=True,
+        null=True,
+        help_text="Optional destination or general place for this potential trip"
+    )
+    start_date = models.DateField(blank=True, null=True)
+    end_date = models.DateField(blank=True, null=True)
     description = models.TextField(blank=True, null=True)
     cost_per_night = models.DecimalField(
         max_digits=10,
@@ -1237,9 +1249,33 @@ class PotentialTrip(models.Model):
     # Modular poll sections (organizer can enable/disable at any time)
     enable_dates = models.BooleanField(default=True)
     enable_places = models.BooleanField(default=True)
+    enable_flexibility = models.BooleanField(
+        default=False,
+        help_text="Enable weekday flexibility options (requires at least 2 start/end day options)"
+    )
+    flexibility_options = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="Configured start/end day-of-week flexibility options"
+    )
+    enable_transport_time = models.BooleanField(
+        default=False,
+        help_text="Enable max transport time options"
+    )
+    transport_time_mode = models.CharField(
+        max_length=20,
+        choices=TRANSPORT_TIME_MODE_CHOICES,
+        default='STANDARD',
+        help_text="Standard (1-2, 2-3, 3-4, 4+ hrs) or Custom (30-min slider increments)"
+    )
+    transport_time_options = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="Configured max transport time option labels"
+    )
     enable_constraints = models.BooleanField(
         default=False,
-        help_text="Optional trip length & travel time tolerance preferences"
+        help_text="Legacy flag for trip length & travel time tolerance preferences"
     )
     enable_stay = models.BooleanField(default=False)
     enable_move = models.BooleanField(default=False)
@@ -1314,6 +1350,20 @@ class PotentialTrip(models.Model):
         return self.status in ('POLLING', 'DATES_LOCKED')
 
     @property
+    def formatted_dates(self):
+        if self.start_date and self.end_date:
+            if self.start_date == self.end_date:
+                return self.start_date.strftime('%b %d, %Y')
+            if self.start_date.year == self.end_date.year:
+                if self.start_date.month == self.end_date.month:
+                    return f"{self.start_date.strftime('%b %d')} – {self.end_date.strftime('%d, %Y')}"
+                return f"{self.start_date.strftime('%b %d')} – {self.end_date.strftime('%b %d, %Y')}"
+            return f"{self.start_date.strftime('%b %d, %Y')} – {self.end_date.strftime('%b %d, %Y')}"
+        if self.start_date:
+            return self.start_date.strftime('%b %d, %Y')
+        return ''
+
+    @property
     def enabled_dimensions(self):
         dims = []
         if self.enable_stay:
@@ -1341,6 +1391,88 @@ class PotentialTrip(models.Model):
         return f"{self.title} ({self.get_status_display()})"
 
 
+class TripPoll(models.Model):
+    """
+    A specific shareable poll belonging to a PotentialTrip.
+    Organizers can create a PotentialTrip without any poll, add dimension ideas
+    (Stay, Move, Taste, Play), and then create specific polls selecting which
+    ideas and/or date/flexibility/transport/location questions to include.
+    """
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    potential_trip = models.ForeignKey(
+        PotentialTrip,
+        on_delete=models.CASCADE,
+        related_name='polls'
+    )
+    title = models.CharField(max_length=150)
+    description = models.TextField(blank=True, null=True)
+    share_token = models.CharField(max_length=64, unique=True, blank=True)
+    is_active = models.BooleanField(default=True)
+
+    enable_dates = models.BooleanField(default=False)
+    enable_flexibility = models.BooleanField(default=False)
+    flexibility_options = models.JSONField(default=list, blank=True)
+    enable_transport_time = models.BooleanField(default=False)
+    transport_time_mode = models.CharField(
+        max_length=20,
+        choices=PotentialTrip.TRANSPORT_TIME_MODE_CHOICES,
+        default='STANDARD'
+    )
+    transport_time_options = models.JSONField(default=list, blank=True)
+    enable_places = models.BooleanField(default=False)
+
+    # Specific ideas (Stay, Move, Taste, Play) selected from the PotentialTrip to include in this poll
+    selected_options = models.ManyToManyField(
+        'PollOption',
+        blank=True,
+        related_name='included_in_polls'
+    )
+
+    allow_guest_options = models.BooleanField(default=True)
+    show_voter_names = models.BooleanField(default=True)
+
+    created_by = models.ForeignKey(
+        UserProfile,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='created_trip_polls'
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'trip_polls'
+        verbose_name = 'Trip Poll'
+        verbose_name_plural = 'Trip Polls'
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['potential_trip', 'created_at'], name='idx_tpoll_ptrip_created'),
+            models.Index(fields=['share_token'], name='idx_tpoll_share_token'),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self.share_token:
+            self.share_token = secrets.token_urlsafe(16)
+        super().save(*args, **kwargs)
+
+    @property
+    def is_open(self):
+        return self.is_active and self.potential_trip.is_open
+
+    def is_section_enabled(self, section: str) -> bool:
+        if section == 'DATE':
+            return self.enable_dates
+        if section == 'PLACE':
+            return self.enable_places
+        if section in ('STAY', 'MOVE', 'TASTE', 'PLAY'):
+            return self.selected_options.filter(section=section).exists()
+        return False
+
+    def __str__(self):
+        return f"{self.title} ({self.potential_trip.title})"
+
+
 class PollParticipant(models.Model):
     """
     A respondent on a PotentialTrip poll — either a non-user guest (display_name + optional email)
@@ -1350,6 +1482,13 @@ class PollParticipant(models.Model):
     potential_trip = models.ForeignKey(
         PotentialTrip,
         on_delete=models.CASCADE,
+        related_name='participants'
+    )
+    poll = models.ForeignKey(
+        TripPoll,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
         related_name='participants'
     )
     user = models.ForeignKey(
@@ -1363,7 +1502,8 @@ class PollParticipant(models.Model):
     email = models.EmailField(blank=True, null=True)
     edit_token = models.CharField(max_length=64, unique=True, blank=True)
 
-    # Optional group constraints (mirrors Mountain Weekend length & travel-time questions)
+    # Optional group constraints (mirrors Mountain Weekend flexibility & transport-time questions)
+    flexibility_selections = models.JSONField(default=list, blank=True)
     preferred_length = models.CharField(max_length=100, blank=True, null=True)
     travel_time_tolerance = models.CharField(max_length=100, blank=True, null=True)
     constraint_notes = models.TextField(blank=True, null=True)
@@ -1383,8 +1523,13 @@ class PollParticipant(models.Model):
         constraints = [
             models.UniqueConstraint(
                 fields=['potential_trip', 'user'],
-                condition=models.Q(user__isnull=False),
+                condition=models.Q(user__isnull=False, poll__isnull=True),
                 name='uq_ppart_ptrip_user'
+            ),
+            models.UniqueConstraint(
+                fields=['poll', 'user'],
+                condition=models.Q(user__isnull=False, poll__isnull=False),
+                name='uq_ppart_poll_user'
             ),
         ]
 
@@ -1416,6 +1561,13 @@ class PollOption(models.Model):
         PotentialTrip,
         on_delete=models.CASCADE,
         related_name='options'
+    )
+    poll = models.ForeignKey(
+        TripPoll,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='poll_options'
     )
     section = models.CharField(max_length=20, choices=SECTION_CHOICES)
     title = models.CharField(max_length=150)
@@ -1512,14 +1664,14 @@ class PollVote(models.Model):
     - Dimensions (Stay, Move, Taste, Play): UP / DOWN
     """
     VALUE_CHOICES = [
-        # Date availability
-        ('WORKS', 'Works'),
-        ('MAYBE', 'Maybe'),
-        ('CANT', "Can't"),
-        # Place interest
-        ('LOVE', 'Love it'),
-        ('INTERESTED', 'Interested'),
-        ('PASS', 'Pass'),
+        # Date availability (radio grid)
+        ('WORKS', 'That could work'),
+        ('MAYBE', 'Depends'),
+        ('CANT', '100% Cannot'),
+        # Place interest (checkbox grid)
+        ('LOVE', 'Yes please!'),
+        ('INTERESTED', 'Definitely interested'),
+        ('PASS', 'Definitely no'),
         # Dimension upvote / downvote
         ('UP', 'Upvote'),
         ('DOWN', 'Downvote'),
@@ -1559,8 +1711,8 @@ class PollVote(models.Model):
         ]
         constraints = [
             models.UniqueConstraint(
-                fields=['option', 'participant'],
-                name='uq_pvote_option_participant'
+                fields=['option', 'participant', 'value'],
+                name='uq_pvote_option_participant_value'
             ),
         ]
 
@@ -1576,6 +1728,13 @@ class PollComment(models.Model):
     potential_trip = models.ForeignKey(
         PotentialTrip,
         on_delete=models.CASCADE,
+        related_name='comments'
+    )
+    poll = models.ForeignKey(
+        TripPoll,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
         related_name='comments'
     )
     option = models.ForeignKey(

@@ -11,7 +11,7 @@
     </div>
     <div class="hero-actions" style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
         <button type="button" class="btn btn-outline btn-lg" onclick="openModal('createPotentialTripModal')">
-            📊 New Potential Trip Poll
+            + New Potential Trip
         </button>
         <button type="button" class="btn btn-primary btn-lg" onclick="openModal('createTripModal')">
             <span class="btn-icon">+</span> Create a New Trip!
@@ -115,13 +115,13 @@
         <div>
             <div class="section-title-wrap">
                 <h2 class="section-title">Potential Trips</h2>
-                <span class="section-counter">{{ potential_trips|length }} Open Poll{{ potential_trips|length|pluralize }}</span>
+                <span class="section-counter">{{ potential_trips|length }}</span>
             </div>
-            <p class="section-desc">Group polls for finding dates, places, and stays with non-users before converting into a TripSpace.</p>
+            <p class="section-desc">Collect trip ideas and create targeted polls for your group before converting into a TripSpace.</p>
         </div>
         <div style="display: flex; gap: 0.5rem;">
-            <a href="{% url 'core:potential_trips_list' %}" class="btn btn-outline btn-sm">View All Polls ➔</a>
-            <button type="button" class="btn btn-primary btn-sm" onclick="openModal('createPotentialTripModal')">+ New Poll</button>
+            <a href="{% url 'core:potential_trips_list' %}" class="btn btn-outline btn-sm">View All ➔</a>
+            <button type="button" class="btn btn-primary btn-sm" onclick="openModal('createPotentialTripModal')">+ New Potential Trip</button>
         </div>
     </div>
 
@@ -131,9 +131,13 @@
         <div class="trip-card ptrip-card" onclick="goToTrip(event, '{% url 'core:potential_trip_workspace' pt.id %}')">
             <div class="trip-card-header">
                 <span class="trip-location-badge">
-                    {% if pt.locked_place_option %}🔒 {{ pt.locked_place_option.title }}{% else %}📊 Open Poll{% endif %}
+                    {% if pt.locked_place_option %}🔒 {{ pt.locked_place_option.title }}
+                    {% elif pt.location %}📍 {{ pt.location }}
+                    {% else %}📍 Place TBD{% endif %}
                 </span>
-                <span class="status-pill ptrip-status-{{ pt.status|lower }}">{{ pt.get_status_display }}</span>
+                <span class="status-pill ptrip-status-{{ pt.status|lower }}">
+                    {% if pt.polls.count > 0 %}{{ pt.polls.count }} Poll{{ pt.polls.count|pluralize }}{% else %}Planning{% endif %}
+                </span>
             </div>
             <h3 class="trip-card-title">
                 <a href="{% url 'core:potential_trip_workspace' pt.id %}" class="trip-card-title-link" onclick="event.stopPropagation();">{{ pt.title }}</a>
@@ -143,8 +147,10 @@
                 <span class="trip-dates">
                     {% if pt.locked_date_option %}
                         Locked: {{ pt.locked_date_option.title }}
+                    {% elif pt.formatted_dates %}
+                        {{ pt.formatted_dates }}
                     {% else %}
-                        Voting on dates &amp; places
+                        Dates TBD
                     {% endif %}
                 </span>
             </div>
@@ -152,23 +158,16 @@
             <p class="trip-card-desc">{{ pt.description|truncatechars:100 }}</p>
             {% endif %}
             <div class="trip-card-footer">
-                <span class="stat-pill">👥 {{ pt.participants.count }} Respondent{{ pt.participants.count|pluralize }}</span>
-                <div class="trip-stats-badges">
-                    {% if pt.enable_dates %}<span class="stat-pill">📅</span>{% endif %}
-                    {% if pt.enable_places %}<span class="stat-pill">📍</span>{% endif %}
-                    {% if pt.enable_stay %}<span class="stat-pill">🏨</span>{% endif %}
-                    {% if pt.enable_move %}<span class="stat-pill">✈️</span>{% endif %}
-                    {% if pt.enable_taste %}<span class="stat-pill">🍽️</span>{% endif %}
-                    {% if pt.enable_play %}<span class="stat-pill">🎭</span>{% endif %}
-                </div>
+                <span class="stat-pill">💡 {{ pt.options.count }} Option{{ pt.options.count|pluralize }}</span>
+                <span class="stat-pill">🗳️ {{ pt.polls.count }} Poll{{ pt.polls.count|pluralize }}</span>
             </div>
         </div>
         {% endfor %}
     </div>
     {% else %}
     <div class="ptrip-empty-banner">
-        <span>🗳️ Planning a group getaway? Start a shareable poll so friends can vote on dates, places, and stays without needing an account.</span>
-        <button type="button" class="btn btn-outline btn-sm" onclick="openModal('createPotentialTripModal')">Start a Potential Trip Poll</button>
+        <span>✨ Planning a future getaway? Start a Potential Trip to save ideas and create polls whenever you're ready.</span>
+        <button type="button" class="btn btn-outline btn-sm" onclick="openModal('createPotentialTripModal')">New Potential Trip</button>
     </div>
     {% endif %}
 </section>
