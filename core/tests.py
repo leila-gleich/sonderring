@@ -1042,10 +1042,10 @@ class PublicRecommendationTests(TestCase):
         self.assertContains(resp, "switchTab('stay', this)")
         self.assertContains(resp, "switchTab('taste', this)")
         self.assertContains(resp, "switchTab('play', this)")
-        self.assertContains(resp, '✈️ Move')
-        self.assertContains(resp, '🏨 Stay')
-        self.assertContains(resp, '🍽️ Taste')
-        self.assertContains(resp, '🎯 Play')
+        self.assertContains(resp, '<span>Move</span>')
+        self.assertContains(resp, '<span>Stay</span>')
+        self.assertContains(resp, '<span>Taste</span>')
+        self.assertContains(resp, '<span>Play</span>')
         # Recommendation Link button in workspace overview
         self.assertContains(resp, 'Recommendation Link')
         self.assertContains(resp, self.trip.rec_token)
@@ -1184,9 +1184,9 @@ class TripWorkspaceAddElementAndDisplayTests(TestCase):
         resp = self.client.get(reverse('core:trip_workspace', args=[self.trip.id]))
         self.assertEqual(resp.status_code, 200)
 
-        # 'Add Element' button in workspace actions
+        # 'Add item' button in workspace actions
         self.assertContains(resp, 'id="addElementBtn"')
-        self.assertContains(resp, 'Add Element ▾')
+        self.assertContains(resp, '<span>Add item</span>')
         self.assertContains(resp, 'id="addElementDropdownMenu"')
 
         # All 4 elements present in dropdown
@@ -2325,26 +2325,25 @@ class MoveStayTastePlayWorkflowTests(TestCase):
         self.assertIn('id="playMoreOptionsContent"', content)
         self.assertIn('togglePlayMoreOptions()', content)
 
-        # In addPlayModal, status is in the primary section immediately following title
+        # In addPlayModal, status segmented control is at the top and date is visible in primary inputs
         add_modal_idx = content.find('id="addPlayModal"')
-        title_idx = content.find('name="title"', add_modal_idx)
-        status_idx = content.find('name="status"', title_idx)
-        type_idx = content.find('name="play_type"', status_idx)
-        address_idx = content.find('name="address"', type_idx)
+        status_idx = content.find('name="status"', add_modal_idx)
+        title_idx = content.find('name="title"', status_idx)
+        type_idx = content.find('name="play_type"', title_idx)
+        date_idx = content.find('name="date"', type_idx)
+        address_idx = content.find('name="address"', date_idx)
         notes_idx = content.find('name="notes"', address_idx)
         more_btn_idx = content.find('id="btnTogglePlayMoreOptions"', notes_idx)
         more_content_idx = content.find('id="playMoreOptionsContent"', more_btn_idx)
 
-        self.assertTrue(add_modal_idx < title_idx < status_idx < type_idx < address_idx < notes_idx < more_btn_idx < more_content_idx)
+        self.assertTrue(add_modal_idx < status_idx < title_idx < type_idx < date_idx < address_idx < notes_idx < more_btn_idx < more_content_idx)
 
         # Inside More Options content:
         tier_idx = content.find('name="price_tier"', more_content_idx)
-        date_idx = content.find('name="date"', more_content_idx)
         code_idx = content.find('name="confirmation_code"', more_content_idx)
         docs_idx = content.find('name="documents"', more_content_idx)
 
-        self.assertTrue(more_content_idx < tier_idx < code_idx)
-        self.assertTrue(more_content_idx < date_idx < docs_idx)
+        self.assertTrue(more_content_idx < tier_idx < code_idx < docs_idx)
 
         # Verify editPlayModal structure
         edit_modal_id = f'id="editPlayModal_{play.id}"'
@@ -2499,70 +2498,35 @@ class MoveStayTastePlayWorkflowTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         content = resp.content.decode('utf-8')
 
-        # 1. Add Stay Modal
-        self.assertIn('id="addStayModal"', content)
-        add_stay_idx = content.find('id="addStayModal"')
-        add_stay_end = content.find('id="addMoveModal"')
-        stay_chunk = content[add_stay_idx:add_stay_end]
-        self.assertIn('class="item-status-step"', stay_chunk)
-        self.assertIn('class="item-form-step"', stay_chunk)
-        self.assertIn('What is the status of this stay?', stay_chunk)
-        self.assertIn('data-status="IDEA"', stay_chunk)
-        self.assertIn('data-status="CONFIRMED"', stay_chunk)
-        self.assertIn('data-status="COMPLETE"', stay_chunk)
-        self.assertIn('class="status-flow-bar"', stay_chunk)
-        self.assertIn('Change Status', stay_chunk)
-        self.assertNotIn('<select name="status"', stay_chunk)
-        self.assertIn('<input type="hidden" name="status"', stay_chunk)
+        # 1-4. Add Drawers (Stay, Move, Taste, Play) render single-step segmented readiness controls at top
+        for modal_id, next_marker in [
+            ('id="addStayModal"', 'id="addMoveModal"'),
+            ('id="addMoveModal"', 'id="addTasteModal"'),
+            ('id="addTasteModal"', 'id="addPlayModal"'),
+            ('id="addPlayModal"', 'id="inviteMemberModal"'),
+        ]:
+            self.assertIn(modal_id, content)
+            start_idx = content.find(modal_id)
+            end_idx = content.find(next_marker)
+            chunk = content[start_idx:end_idx]
+            self.assertIn('drawer-backdrop', chunk)
+            self.assertIn('class="status-segmented-track"', chunk)
+            self.assertIn('data-status="IDEA"', chunk)
+            self.assertIn('data-status="CONFIRMED"', chunk)
+            self.assertIn('data-status="COMPLETE"', chunk)
+            self.assertNotIn('<select name="status"', chunk)
+            self.assertIn('<input type="hidden" name="status"', chunk)
 
-        # 2. Add Move Modal
-        add_move_idx = content.find('id="addMoveModal"')
-        add_taste_idx = content.find('id="addTasteModal"')
-        move_chunk = content[add_move_idx:add_taste_idx]
-        self.assertIn('class="item-status-step"', move_chunk)
-        self.assertIn('class="item-form-step"', move_chunk)
-        self.assertIn('What is the status of this transit leg?', move_chunk)
-        self.assertIn('data-status="IDEA"', move_chunk)
-        self.assertIn('data-status="CONFIRMED"', move_chunk)
-        self.assertIn('data-status="COMPLETE"', move_chunk)
-        self.assertIn('class="status-flow-bar"', move_chunk)
-        self.assertNotIn('<select name="status"', move_chunk)
-        self.assertIn('<input type="hidden" name="status"', move_chunk)
-
-        # 3. Add Taste Modal
-        add_play_idx = content.find('id="addPlayModal"')
-        taste_chunk = content[add_taste_idx:add_play_idx]
-        self.assertIn('class="item-status-step"', taste_chunk)
-        self.assertIn('class="item-form-step"', taste_chunk)
-        self.assertIn('What is the status of this food & drink spot?', taste_chunk)
-        self.assertIn('data-status="IDEA"', taste_chunk)
-        self.assertIn('data-status="CONFIRMED"', taste_chunk)
-        self.assertIn('data-status="COMPLETE"', taste_chunk)
-        self.assertIn('class="status-flow-bar"', taste_chunk)
-        self.assertNotIn('<select name="status"', taste_chunk)
-        self.assertIn('<input type="hidden" name="status"', taste_chunk)
-
-        # 4. Add Play Modal
-        invite_idx = content.find('id="inviteMemberModal"')
-        play_chunk = content[add_play_idx:invite_idx]
-        self.assertIn('class="item-status-step"', play_chunk)
-        self.assertIn('class="item-form-step"', play_chunk)
-        self.assertIn('What is the status of this activity?', play_chunk)
-        self.assertIn('data-status="IDEA"', play_chunk)
-        self.assertIn('data-status="CONFIRMED"', play_chunk)
-        self.assertIn('data-status="COMPLETE"', play_chunk)
-        self.assertIn('class="status-flow-bar"', play_chunk)
-        self.assertNotIn('<select name="status"', play_chunk)
-        self.assertIn('<input type="hidden" name="status"', play_chunk)
-
-        # 5. Edit Modals
+        # 5. Edit Drawers (no forced 2-step wizard; segmented status control directly at top)
         for modal_id in [f'editStayModal_{stay.id}', f'editTasteModal_{taste.id}', f'editPlayModal_{play.id}', f'editMoveModal_{move.id}']:
             self.assertIn(modal_id, content)
             idx = content.find(modal_id)
-            modal_sub = content[idx:idx + 15000]
-            self.assertIn('class="item-status-step"', modal_sub)
-            self.assertIn('class="item-form-step"', modal_sub)
-            self.assertIn('class="status-flow-bar"', modal_sub)
+            modal_sub = content[idx:idx + 12000]
+            self.assertIn('drawer-backdrop', modal_sub)
+            self.assertIn('class="status-segmented-track"', modal_sub)
+            self.assertIn('data-status="IDEA"', modal_sub)
+            self.assertIn('data-status="CONFIRMED"', modal_sub)
+            self.assertIn('data-status="COMPLETE"', modal_sub)
             self.assertNotIn('<select name="status"', modal_sub)
             self.assertIn('<input type="hidden" name="status"', modal_sub)
 
