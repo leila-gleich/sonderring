@@ -18,6 +18,21 @@
                     </span>
                     <span class="tab-counter">{{ timeline_items|length }}</span>
                 </button>
+                {% if itinerary_days or unscheduled_items %}
+                <div class="sidebar-day-list" aria-label="Itinerary Days">
+                    {% for day in itinerary_days %}
+                    <a href="#{{ day.anchor_id }}" class="sidebar-day-link" onclick="jumpToItinerarySection('{{ day.anchor_id }}', event)">
+                        <span>{{ day.label }} · {{ day.day_label }}</span>
+                    </a>
+                    {% endfor %}
+                    {% if unscheduled_items %}
+                    <a href="#unscheduled-ideas" class="sidebar-day-link" onclick="jumpToItinerarySection('unscheduled-ideas', event)">
+                        <span>Unscheduled ideas</span>
+                        <span class="tab-counter">{{ unscheduled_items|length }}</span>
+                    </a>
+                    {% endif %}
+                </div>
+                {% endif %}
             </div>
         </div>
 
@@ -267,75 +282,67 @@
         <div id="tab-timeline" class="tab-content active">
             <div class="workspace-filter-bar">
                 <div class="timeline-filter-bar">
-                    <button type="button" class="filter-pill active" onclick="filterTimeline('all', this)">All ({{ timeline_items|length }})</button>
-                    <button type="button" class="filter-pill" onclick="filterTimeline('CONFIRMED', this)">Confirmed</button>
-                    <button type="button" class="filter-pill" onclick="filterTimeline('IDEA', this)">Ideas</button>
-                    <button type="button" class="filter-pill" onclick="filterTimeline('COMPLETE', this)">Complete</button>
+                    <button type="button" class="filter-pill active" data-filter="all" onclick="filterTimeline('all', this)">All ({{ timeline_items|length }})</button>
+                    <button type="button" class="filter-pill" data-filter="CONFIRMED" onclick="filterTimeline('CONFIRMED', this)">Confirmed</button>
+                    <button type="button" class="filter-pill" data-filter="IDEA" onclick="filterTimeline('IDEA', this)">Ideas</button>
+                    <button type="button" class="filter-pill" data-filter="COMPLETE" onclick="filterTimeline('COMPLETE', this)">Complete</button>
                 </div>
+                {% if timeline_items %}
+                <div style="position: relative; flex: 0 1 240px; min-width: 180px;">
+                    <svg class="ui-icon ui-icon-sm" style="position:absolute; left:0.75rem; top:50%; transform:translateY(-50%); color:var(--text-light); pointer-events:none;" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                    <input type="search" id="itinerarySearchInput" class="form-control workspace-search-input" placeholder="Filter itinerary..." oninput="applyItineraryFilters()" aria-label="Filter itinerary items">
+                </div>
+                {% endif %}
             </div>
 
-            {% if timeline_items %}
-            <div class="itinerary-day-items">
-                {% for item in timeline_items %}
-                <div class="itinerary-row timeline-entry timeline-status-{{ item.status }}" data-status="{{ item.status }}">
-                    <div class="itinerary-row-left">
-                        <span class="itinerary-dim-dot dot-{{ item.type }}"></span>
-                        <span class="itinerary-icon-chip icon-chip-{{ item.type }}">
-                            {% if item.type == 'move' or item.type == 'nav' %}
-                            <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>
-                            {% elif item.type == 'stay' %}
-                            <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><path d="M2 4v16"/><path d="M2 8h18a2 2 0 0 1 2 2v10"/><path d="M2 17h20"/><path d="M6 8v9"/></svg>
-                            {% elif item.type == 'taste' %}
-                            <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3zm0 0v7"/></svg>
-                            {% else %}
-                            <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
-                            {% endif %}
-                        </span>
-                        <div class="itinerary-row-main">
-                            <h3 class="itinerary-row-title">{{ item.title }}</h3>
-                            <div class="itinerary-row-meta">
-                                {% if item.timestamp %}
-                                <span>{{ item.timestamp|date:"M j" }}{% if item.has_time %} · {{ item.timestamp|date:"g:i A" }}{% endif %}{% if item.type == 'stay' and item.end_timestamp %} → {{ item.end_timestamp|date:"M j" }}{% endif %}</span>
-                                {% endif %}
-                                {% if item.location %}
-                                <span>{% if item.timestamp %}· {% endif %}{{ item.location }}</span>
-                                {% endif %}
-                                {% if item.price %}
-                                <span>· ${{ item.price|floatformat:2 }}</span>
-                                {% endif %}
-                            </div>
+            {% if itinerary_days or unscheduled_items %}
+                {% for day in itinerary_days %}
+                <section id="{{ day.anchor_id }}" class="itinerary-day-group" data-day-group="true">
+                    <div class="itinerary-day-header" onclick="toggleDayGroup(this.parentElement)" role="button" tabindex="0">
+                        <div class="itinerary-day-title-wrap">
+                            <svg class="ui-icon ui-icon-sm itinerary-day-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+                            <h2 class="itinerary-day-title">{{ day.label }}</h2>
+                            <span class="itinerary-day-sub">· {{ day.day_label }}</span>
                         </div>
+                        <span class="tab-counter">{{ day.items|length }} item{{ day.items|length|pluralize }}</span>
                     </div>
 
-                    <div class="itinerary-row-right">
-                        {% if item.has_code %}
-                        <div class="code-box-container">
-                            <svg class="ui-icon ui-icon-sm" style="color:var(--text-muted);" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-                            <button type="button" class="btn-copy" onclick="revealCode('{{ item.type }}', '{{ item.id }}', this.parentElement)">Reveal</button>
-                        </div>
-                        {% endif %}
-
-                        {% if can_edit or item.obj.created_by == current_user %}
-                        <select class="status-pill status-{{ item.status|lower }} trip-status-select status-badge-{{ item.type }}-{{ item.id }}"
-                                aria-label="Status"
-                                onchange="toggleItemStatus('{{ item.type }}', '{{ item.id }}', this, this.value)">
-                            <option value="IDEA" {% if item.status == 'IDEA' %}selected{% endif %}>Idea</option>
-                            <option value="CONFIRMED" {% if item.status == 'CONFIRMED' %}selected{% endif %}>Confirmed</option>
-                            <option value="COMPLETE" {% if item.status == 'COMPLETE' %}selected{% endif %}>Complete</option>
-                        </select>
-                        <button type="button" class="btn-card-action" onclick="openEditItemModal('{{ item.type }}', '{{ item.id }}')" title="Edit">
-                            <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                    <div class="itinerary-day-items">
+                        {% for item in day.items %}
+                        {% include 'partials/itinerary_row.html' with item=item can_edit=can_edit current_user=current_user %}
+                        {% endfor %}
+                        {% if can_edit %}
+                        <button type="button" class="btn btn-ghost btn-xs" style="align-self:flex-start; margin-top:0.15rem; color:var(--text-muted);" onclick="openAddForDate('{{ day.iso_date }}')">
+                            <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+                            <span>Add to {{ day.day_label }}</span>
                         </button>
-                        <button type="button" class="btn-card-action btn-card-delete" onclick="openDeleteItemModal('{{ item.type }}', '{{ item.id }}')" title="Delete">
-                            <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
-                        </button>
-                        {% else %}
-                        <span class="status-pill status-{{ item.status|lower }} status-badge-{{ item.type }}-{{ item.id }}">{{ item.status|title }}</span>
                         {% endif %}
                     </div>
-                </div>
+                </section>
                 {% endfor %}
-            </div>
+
+                {% if unscheduled_items %}
+                <section id="unscheduled-ideas" class="itinerary-day-group" data-day-group="true" style="margin-top: 1.75rem;">
+                    <div class="itinerary-day-header" onclick="toggleDayGroup(this.parentElement)" role="button" tabindex="0">
+                        <div class="itinerary-day-title-wrap">
+                            <svg class="ui-icon ui-icon-sm itinerary-day-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+                            <h2 class="itinerary-day-title">Unscheduled ideas</h2>
+                            <span class="itinerary-day-sub">· No date yet</span>
+                        </div>
+                        <span class="tab-counter">{{ unscheduled_items|length }}</span>
+                    </div>
+
+                    <div class="itinerary-day-items">
+                        {% for item in unscheduled_items %}
+                        {% include 'partials/itinerary_row.html' with item=item can_edit=can_edit current_user=current_user %}
+                        {% endfor %}
+                    </div>
+                </section>
+                {% endif %}
+
+                <div id="itineraryNoMatches" class="empty-state" style="display: none; padding: 1.75rem;">
+                    <p style="margin: 0;">No itinerary items match your current filter.</p>
+                </div>
             {% else %}
             <div class="empty-state">
                 <div class="empty-icon">
@@ -2045,10 +2052,41 @@
 {% endif %}
 {% endfor %}
 {% endif %}
+
+<!-- STICKY MOBILE BOTTOM DIMENSION BAR (< 720px) -->
+<nav class="mobile-bottom-nav" aria-label="Mobile TripSpace Dimensions">
+    <button type="button" class="mobile-nav-btn active" data-tab="timeline" onclick="switchTab('timeline', this)">
+        <svg class="ui-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+        <span>Itinerary</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" data-tab="move" onclick="switchTab('move', this)">
+        <svg class="ui-icon" viewBox="0 0 24 24"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>
+        <span>Move</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" data-tab="stay" onclick="switchTab('stay', this)">
+        <svg class="ui-icon" viewBox="0 0 24 24"><path d="M2 4v16"/><path d="M2 8h18a2 2 0 0 1 2 2v10"/><path d="M2 17h20"/><path d="M6 8v9"/></svg>
+        <span>Stay</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" data-tab="taste" onclick="switchTab('taste', this)">
+        <svg class="ui-icon" viewBox="0 0 24 24"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3zm0 0v7"/></svg>
+        <span>Taste</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" data-tab="play" onclick="switchTab('play', this)">
+        <svg class="ui-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+        <span>Play</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" data-tab="vault" onclick="switchTab('vault', this)">
+        <svg class="ui-icon" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <span>Vault</span>
+    </button>
+</nav>
 {% endblock %}
 
 {% block extra_js %}
 <script>
+    let activeItineraryStatus = 'all';
+    let pendingAddDate = '';
+
     function toggleMoreOptionsPanel(contentId, btnId, textSelector, chevronSelector) {
         const content = document.getElementById(contentId);
         const btn = document.getElementById(btnId);
@@ -2126,22 +2164,60 @@
         window.location.hash = targetName;
     }
 
+    function jumpToItinerarySection(anchorId, event) {
+        if (event) event.preventDefault();
+        switchTab('timeline');
+        document.querySelectorAll('.sidebar-day-link').forEach(link => {
+            link.classList.toggle('active', link.getAttribute('href') === '#' + anchorId);
+        });
+        const target = document.getElementById(anchorId);
+        if (target) {
+            target.classList.remove('is-collapsed');
+            target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+    }
+
+    function toggleDayGroup(groupEl) {
+        if (groupEl) groupEl.classList.toggle('is-collapsed');
+    }
+
+    function openAddForDate(isoDate) {
+        pendingAddDate = isoDate || '';
+        openModal('addElementModal');
+    }
+
+    function prefillModalDate(modalId) {
+        if (!pendingAddDate) return;
+        const modal = document.getElementById(modalId);
+        if (!modal) return;
+        const dateField = modal.querySelector('input[name="date"], input[name="check_in_date"]');
+        if (dateField && !dateField.value) {
+            dateField.value = pendingAddDate;
+            dateField.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        pendingAddDate = '';
+    }
+
     function openAddElement(type) {
         closeAllDropdowns();
         closeModal('addElementModal');
         if (type === 'move' || type === 'nav') {
             switchTab('move');
             openModal('addMoveModal');
+            prefillModalDate('addMoveModal');
         } else if (type === 'stay') {
             switchTab('stay');
             openModal('addStayModal');
             updateStayConfirmationCode();
+            prefillModalDate('addStayModal');
         } else if (type === 'taste' || type === 'rec') {
             switchTab('taste');
             openModal('addTasteModal');
+            prefillModalDate('addTasteModal');
         } else if (type === 'play' || type === 'do') {
             switchTab('play');
             openModal('addPlayModal');
+            prefillModalDate('addPlayModal');
         }
     }
 
@@ -2190,11 +2266,36 @@
     });
 
     function filterTimeline(statusFilter, btnElement) {
+        activeItineraryStatus = statusFilter || 'all';
         document.querySelectorAll('.filter-pill').forEach(el => el.classList.remove('active'));
         if (btnElement) btnElement.classList.add('active');
-        document.querySelectorAll('.timeline-entry').forEach(entry => {
-            entry.style.display = (statusFilter === 'all' || entry.getAttribute('data-status') === statusFilter) ? 'flex' : 'none';
+        applyItineraryFilters();
+    }
+
+    function applyItineraryFilters() {
+        const searchEl = document.getElementById('itinerarySearchInput');
+        const q = searchEl ? searchEl.value.trim().toLowerCase() : '';
+        let totalVisible = 0;
+
+        document.querySelectorAll('[data-day-group="true"]').forEach(group => {
+            let groupVisible = 0;
+            group.querySelectorAll('.timeline-entry').forEach(entry => {
+                const statusMatch = (activeItineraryStatus === 'all' || entry.getAttribute('data-status') === activeItineraryStatus);
+                const textMatch = (!q || (entry.getAttribute('data-search') || entry.textContent.toLowerCase()).includes(q));
+                const show = statusMatch && textMatch;
+                entry.style.display = show ? 'flex' : 'none';
+                if (show) {
+                    groupVisible++;
+                    totalVisible++;
+                }
+            });
+            group.style.display = groupVisible > 0 ? 'block' : 'none';
         });
+
+        const noMatches = document.getElementById('itineraryNoMatches');
+        if (noMatches) {
+            noMatches.style.display = (totalVisible === 0) ? 'block' : 'none';
+        }
     }
 
     function updateEditDateInputs(granularity) {

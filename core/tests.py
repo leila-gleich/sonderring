@@ -3868,6 +3868,87 @@ class PotentialTripModuleTests(TestCase):
         self.assertTrue(PollOption.objects.filter(id=stay1.id).exists())
 
 
+class DesertMinimalistUIRedesignTests(TestCase):
+    """Verify Desert Minimalist UI redesign: typography, clean dashboard cards, Day-by-Day itinerary, and mobile nav."""
+
+    def setUp(self):
+        self.client = Client()
+        self.user = UserProfile.objects.create(
+            email='desert_ui@sonderring.com',
+            handle='desertui',
+            full_name='Leila Desert',
+            is_active=True,
+        )
+        self.trip = Trip.objects.create(
+            title='Iceland 26',
+            location='Golden Circle & Reykjavik',
+            time_granularity='EXACT_RANGE',
+            start_date=datetime.date(2026, 10, 13),
+            end_date=datetime.date(2026, 10, 22),
+            status='UPCOMING',
+            created_by=self.user,
+        )
+        TripMember.objects.create(trip=self.trip, user=self.user, role='OWNER')
+
+        Move.objects.create(
+            trip=self.trip,
+            title='Flight to Keflavik',
+            mode='Planes',
+            origin_address='LAX',
+            destination_address='KEF',
+            departure_time=timezone.make_aware(datetime.datetime(2026, 10, 13, 15, 25)),
+            status='CONFIRMED',
+            created_by=self.user,
+        )
+        Stay.objects.create(
+            trip=self.trip,
+            title='Hotel Grimsborgir',
+            place_type='Hotel',
+            check_in=timezone.make_aware(datetime.datetime(2026, 10, 13, 16, 0)),
+            check_out=timezone.make_aware(datetime.datetime(2026, 10, 16, 11, 0)),
+            status='CONFIRMED',
+            created_by=self.user,
+        )
+        Taste.objects.create(
+            trip=self.trip,
+            title='Kol Restaurant',
+            taste_type='Food',
+            status='IDEA',
+            created_by=self.user,
+        )
+
+        session = self.client.session
+        session['user_id'] = str(self.user.id)
+        session.save()
+
+    def tearDown(self):
+        from core.md_sync import delete_trip_markdown
+        delete_trip_markdown(self.trip)
+
+    def test_dashboard_uses_desert_tokens_normal_g_fonts_and_clean_cards(self):
+        resp = self.client.get(reverse('core:dashboard'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'css/tokens.css')
+        self.assertContains(resp, 'css/desert.css')
+        self.assertContains(resp, 'family=Mallanna&family=Mulish')
+        # Dashboard trip cards omit Move/Stay/Taste/Play count badges
+        self.assertNotContains(resp, 'trip-stats-badges')
+
+    def test_workspace_renders_day_by_day_itinerary_sidebar_shortcuts_and_mobile_nav(self):
+        resp = self.client.get(reverse('core:trip_workspace', args=[self.trip.id]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(len(resp.context['itinerary_days']), 1)
+        self.assertEqual(resp.context['itinerary_days'][0]['anchor_id'], 'day-2026-10-13')
+        self.assertEqual(resp.context['itinerary_days'][0]['day_label'], 'Day 1')
+        self.assertEqual(len(resp.context['unscheduled_items']), 1)
+
+        self.assertContains(resp, 'class="workspace-sidebar"')
+        self.assertContains(resp, 'id="day-2026-10-13"')
+        self.assertContains(resp, 'id="unscheduled-ideas"')
+        self.assertContains(resp, 'id="itinerarySearchInput"')
+        self.assertContains(resp, 'class="mobile-bottom-nav"')
+
+
 
 
 

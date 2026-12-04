@@ -640,6 +640,38 @@ def trip_workspace_view(request, trip_id):
         )
     )
 
+    # Group dated items by calendar day (Wanderlog-style day-by-day itinerary) and separate undated ideas
+    days_map = {}
+    unscheduled_items = []
+    for item in timeline_items:
+        ts = item['timestamp']
+        if ts is None:
+            unscheduled_items.append(item)
+            continue
+        if timezone.is_aware(ts):
+            day_date = timezone.localtime(ts).date()
+        else:
+            day_date = ts.date()
+        days_map.setdefault(day_date, []).append(item)
+
+    itinerary_days = []
+    sorted_dates = sorted(days_map.keys())
+    base_date = trip.start_date or (sorted_dates[0] if sorted_dates else None)
+    for idx, day_date in enumerate(sorted_dates, start=1):
+        if base_date:
+            day_offset = (day_date - base_date).days + 1
+            day_label = f"Day {day_offset}" if day_offset >= 1 else "Pre-trip"
+        else:
+            day_label = f"Day {idx}"
+        itinerary_days.append({
+            'date': day_date,
+            'iso_date': day_date.strftime('%Y-%m-%d'),
+            'anchor_id': f"day-{day_date.strftime('%Y-%m-%d')}",
+            'label': day_date.strftime('%a, %b ') + str(day_date.day),
+            'day_label': day_label,
+            'items': days_map[day_date],
+        })
+
     # Financial totals across all elements (include both CONFIRMED and COMPLETE items)
     total_spend = (
         sum(float(m.price or 0) for m in moves if m.status in ('CONFIRMED', 'COMPLETE')) +
@@ -672,6 +704,8 @@ def trip_workspace_view(request, trip_id):
         'attachments': attachments,
         'members': members,
         'timeline_items': timeline_items,
+        'itinerary_days': itinerary_days,
+        'unscheduled_items': unscheduled_items,
         'total_spend': total_spend,
         'available_users': get_demo_users().exclude(trip_memberships__trip=trip),
     }
