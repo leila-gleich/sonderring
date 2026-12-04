@@ -1,18 +1,17 @@
 {% extends 'base.html' %}
 
-{% block title %}Log In — Sonderring{% endblock %}
+{% block title %}Sign In — Sonderring{% endblock %}
 
 {% block content %}
 <div class="login-wrapper">
     <div class="login-card">
         <div class="login-header">
-            <span class="logo-mark" style="font-size: 2.5rem;">🪐</span>
-            <h1 class="login-title">Sign in to Sonderring</h1>
-            <p class="login-subtitle">Collaborative trip workspaces for seamless group travel.</p>
+            <span class="login-brand">Sonderring</span>
+            <h1 class="login-title">Sign in</h1>
+            <p class="login-subtitle">Collaborative trip workspaces for group travel.</p>
         </div>
 
         {% if ENABLE_GOOGLE_OAUTH %}
-        <!-- Feature-Flagged Google OAuth -->
         <div class="oauth-section">
             <a href="{% url 'oauth:google_login' %}" class="btn-google btn-block">
                 <svg width="18" height="18" viewBox="0 0 18 18">
@@ -26,11 +25,10 @@
         </div>
 
         <div class="login-divider">
-            <span>OR SIGN IN WITH EMAIL</span>
+            <span>or sign in with email</span>
         </div>
         {% endif %}
 
-        <!-- Standard Email & Password Form -->
         <form method="POST" action="{% url 'core:login' %}" class="login-form">
             {% csrf_token %}
             {% if next %}
@@ -39,17 +37,15 @@
 
             <div class="form-group">
                 <label for="handleInput" class="form-label">Email or Travel Handle</label>
-                <input type="text" id="handleInput" name="handle_or_email" class="form-control" placeholder="e.g. leila@sonderring.com or @leila" required autofocus>
+                <input type="text" id="handleInput" name="handle_or_email" class="form-control" placeholder="leila@sonderring.com or @leila" required autofocus>
             </div>
 
             <div class="form-group">
-                <div class="form-label-row">
-                    <label for="passwordInput" class="form-label">Password</label>
-                </div>
+                <label for="passwordInput" class="form-label">Password</label>
                 <input type="password" id="passwordInput" name="password" class="form-control" placeholder="Enter your password" required>
             </div>
 
-            <button type="submit" class="btn btn-primary btn-block btn-lg" style="margin-top: 1rem;">
+            <button type="submit" class="btn btn-primary btn-block btn-lg" style="margin-top: 0.75rem;">
                 Sign In
             </button>
         </form>
@@ -59,14 +55,13 @@
             <a href="{% url 'core:signup' %}{% if next %}?next={{ next }}{% endif %}" class="auth-link">Sign Up</a>
         </div>
 
-        <!-- Demo Profiles Quick Switcher (Dev Mode) -->
         {% if ENABLE_DEMO_SWITCHER and all_users %}
-        <div class="login-divider" style="margin-top: 2rem;">
-            <span>DEV / DEMO 1-CLICK LOGIN</span>
+        <div class="login-divider" style="margin-top: 1.75rem;">
+            <span>Quick demo login</span>
         </div>
         <div class="demo-profiles-section">
-            <p class="text-muted" style="font-size: 0.75rem; margin-bottom: 0.6rem; text-align: center;">
-                Click any canonical traveler to log in instantly (password for all: <code>Sonderring2026!</code>):
+            <p class="text-muted" style="font-size: 0.78rem; margin-bottom: 0.65rem; text-align: center;">
+                Select a traveler profile (password: <code>Sonderring2026!</code>)
             </p>
             <div class="demo-users-grid">
                 {% for u in all_users %}
@@ -83,7 +78,7 @@
                             <strong class="demo-user-name">{{ u.full_name }}</strong>
                             <span class="demo-user-handle">@{{ u.handle }} · {{ u.email }}</span>
                         </div>
-                        <span class="demo-user-arrow">➔</span>
+                        <svg class="ui-icon ui-icon-sm" style="color: var(--text-light); margin-left: auto;" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>
                     </button>
                 </form>
                 {% endfor %}

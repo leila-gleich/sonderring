@@ -5,34 +5,31 @@
 {% block content %}
 <div class="public-rec-wrapper">
     <div class="public-rec-card">
-        <!-- Hero Header -->
         <div class="public-rec-hero">
-            <span class="public-badge">💌 Recommendation Portal</span>
-            <h1 class="public-title">Recommend a Spot for {{ trip.title }}</h1>
-            <div class="public-trip-meta">
-                <span class="trip-location-badge">📍 {{ trip.location }}</span>
-                <span class="calendar-pill">📅 {{ trip.formatted_dates }}</span>
+            <span class="public-badge">Recommendation Portal</span>
+            <h1 class="public-title">Recommend a spot for {{ trip.title }}</h1>
+            <div class="public-trip-meta" style="display:flex; flex-wrap:wrap; gap:0.5rem; margin:0.6rem 0 0.85rem;">
+                <span class="ptrip-meta-pill">{{ trip.location }}</span>
+                <span class="ptrip-meta-pill">{{ trip.formatted_dates }}</span>
             </div>
             <p class="public-desc">
-                Know a great café, hidden lookout, delicious restaurant, or unforgettable activity? Share your recommendation with <strong>@{{ trip.created_by.handle }}</strong> and the trippers!
+                Know a great cafe, lookout, restaurant, or activity? Share your tip with <strong>@{{ trip.created_by.handle }}</strong> and the group.
             </p>
         </div>
 
         {% if submitted %}
-        <div class="rec-success-banner">
-            <div class="success-icon">🎉</div>
-            <h3>Thank you for your recommendation!</h3>
-            <p>Your spot suggestion has been submitted and is now visible in the trip's Recs pool.</p>
-            <div style="margin-top: 1.5rem; display: flex; gap: 0.75rem; justify-content: center; flex-wrap: wrap;">
+        <div class="rec-success-banner" style="background: var(--sage-soft); border:none; border-radius: var(--radius-lg); padding: 1.75rem; text-align:center;">
+            <h3 style="color: var(--deep-olive); margin-bottom: 0.4rem;">Thank you for your recommendation</h3>
+            <p style="color: var(--text-secondary);">Your suggestion has been added to the trip's recommendations.</p>
+            <div style="margin-top: 1.25rem;">
                 <a href="{% url 'core:public_recommend' trip.rec_token %}" class="btn btn-primary">
-                    + Add Another Recommendation
+                    + Add another recommendation
                 </a>
             </div>
         </div>
         {% else %}
         <form method="POST" action="{% url 'core:public_recommend' trip.rec_token %}" class="public-rec-form">
             {% csrf_token %}
-            <!-- Honeypot anti-spam -->
             <div style="display: none;" aria-hidden="true">
                 <input type="text" name="website_url" autocomplete="off" tabindex="-1">
             </div>
@@ -40,32 +37,32 @@
             <div class="form-row">
                 <div class="form-col" style="flex: 1.2;">
                     <label class="form-label">Your Name or Nickname <span class="required">*</span></label>
-                    <input type="text" name="guest_name" class="form-control" placeholder="e.g. Sarah (Friend), Uncle Bob, Marco" required value="{{ form_data.guest_name|default:'' }}">
-                    <small class="form-hint">So the trippers know who recommended it!</small>
+                    <input type="text" name="guest_name" class="form-control" placeholder="e.g. Sarah, Uncle Bob, Marco" required value="{{ form_data.guest_name|default:'' }}">
+                    <small class="form-hint">So the group knows who suggested it.</small>
                 </div>
                 <div class="form-col">
-                    <label class="form-label">Recommendation Type <span class="required">*</span></label>
+                    <label class="form-label">Category <span class="required">*</span></label>
                     <select name="category" class="form-control" required>
-                        <option value="Taste" {% if form_data.category == 'Taste' or form_data.category == 'Food' %}selected{% endif %}>🍽️ Taste (Food, Drink & Dining)</option>
-                        <option value="Play" {% if form_data.category == 'Play' or form_data.category == 'Activity' or form_data.category == 'Spot' %}selected{% endif %}>🎯 Play (Activity, Sight, Tour & Tip)</option>
+                        <option value="Taste" {% if form_data.category == 'Taste' or form_data.category == 'Food' %}selected{% endif %}>Taste (Food, Drink &amp; Dining)</option>
+                        <option value="Play" {% if form_data.category == 'Play' or form_data.category == 'Activity' or form_data.category == 'Spot' %}selected{% endif %}>Play (Activity, Sight, Tour &amp; Tip)</option>
                     </select>
                 </div>
             </div>
 
             <div class="form-group">
                 <label class="form-label">Place or Activity Name <span class="required">*</span></label>
-                <input type="text" name="title" class="form-control" placeholder="e.g. Trattoria da Nino, Blue Lagoon viewpoint, Sunset boat tour" required value="{{ form_data.title|default:'' }}">
+                <input type="text" name="title" class="form-control" placeholder="e.g. Trattoria da Nino, Blue Lagoon viewpoint" required value="{{ form_data.title|default:'' }}">
             </div>
 
             <div class="form-group">
-                <label class="form-label">Why do you recommend this? What should they order or do?</label>
-                <textarea name="description" class="form-control" rows="3" placeholder="e.g. Best swordfish pasta in town! Request a terrace table and try the pistachio gelato afterwards.">{{ form_data.description|default:'' }}</textarea>
+                <label class="form-label">Why do you recommend it?</label>
+                <textarea name="description" class="form-control" rows="3" placeholder="What should they order, see, or book in advance?">{{ form_data.description|default:'' }}</textarea>
             </div>
 
             <div class="form-row">
                 <div class="form-col">
-                    <label class="form-label">Address / Neighborhood (Optional)</label>
-                    <input type="text" name="address" class="form-control" placeholder="e.g. Via Luigi Pirandello 37, Taormina" value="{{ form_data.address|default:'' }}">
+                    <label class="form-label">Location (Optional)</label>
+                    <input type="text" name="address" class="form-control" placeholder="Address or neighborhood" value="{{ form_data.address|default:'' }}">
                 </div>
                 <div class="form-col">
                     <label class="form-label">Web or Map Link (Optional)</label>
@@ -73,69 +70,53 @@
                 </div>
             </div>
 
-            <div class="form-actions" style="margin-top: 1.75rem;">
-                <button type="submit" class="btn btn-primary btn-lg" style="width: 100%; justify-content: center; font-size: 1rem; padding: 0.85rem;">
-                    ✨ Send Recommendation to Trippers
+            <div class="form-actions" style="margin-top: 1.5rem;">
+                <button type="submit" class="btn btn-primary btn-lg btn-block">
+                    Send Recommendation
                 </button>
             </div>
         </form>
         {% endif %}
 
         {% if existing_tastes or existing_plays %}
-        <div class="existing-recs-section">
-            <div class="existing-recs-header">
-                <h3 class="existing-recs-title">Recommendations Added So Far</h3>
-                <span class="existing-recs-count">{{ existing_tastes|length|add:existing_plays|length }} item{{ existing_tastes|length|add:existing_plays|length|pluralize }}</span>
+        <div class="existing-recs-section" style="margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--divider);">
+            <div class="existing-recs-header" style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.4rem;">
+                <h3 class="existing-recs-title" style="margin:0;">Recommendations added so far</h3>
+                <span class="section-counter">{{ existing_tastes|length|add:existing_plays|length }}</span>
             </div>
-            <p class="text-muted" style="font-size: 0.85rem; margin-bottom: 1.25rem;">See what others have recommended so far for {{ trip.title }}.</p>
-            <div class="recs-grid">
+            <p class="text-muted" style="font-size: 0.85rem; margin-bottom: 1.15rem;">See what others have shared for {{ trip.title }}.</p>
+            <div class="recs-grid" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap:0.85rem;">
                 {% for t in existing_tastes %}
                 <div class="rec-card rec-cat-food">
-                    <div class="rec-card-header">
-                        <span class="rec-category-badge">🍽️ {{ t.get_taste_type_display }}</span>
+                    <div class="rec-card-header" style="display:flex; justify-content:space-between; gap:0.5rem; margin-bottom:0.4rem;">
+                        <span class="item-type-badge item-type-taste">{{ t.get_taste_type_display }}</span>
                         {% if t.guest_name %}
-                        <span class="rec-guest-tag">💌 from {{ t.guest_name }}</span>
+                        <span class="text-muted" style="font-size:0.78rem;">from {{ t.guest_name }}</span>
                         {% elif t.recommended_by %}
-                        <span class="rec-recommender">by @{{ t.recommended_by.handle }}</span>
+                        <span class="text-muted" style="font-size:0.78rem;">by @{{ t.recommended_by.handle }}</span>
                         {% endif %}
                     </div>
-                    <h4 class="rec-title">{{ t.title }}</h4>
-                    {% if t.description %}
-                    <p class="rec-desc">{{ t.description }}</p>
-                    {% endif %}
-                    {% if t.address %}
-                    <div class="rec-address">📍 {{ t.address }}</div>
-                    {% endif %}
-                    {% if t.link %}
-                    <div style="margin-top: 0.5rem;">
-                        <a href="{{ t.link }}" target="_blank" class="btn btn-sm btn-outline">View Link ↗</a>
-                    </div>
-                    {% endif %}
+                    <h4 class="rec-title" style="margin:0 0 0.25rem;">{{ t.title }}</h4>
+                    {% if t.description %}<p class="rec-desc" style="font-size:0.84rem; color:var(--text-secondary); margin:0 0 0.4rem;">{{ t.description }}</p>{% endif %}
+                    {% if t.address %}<div class="text-muted" style="font-size:0.8rem;">{{ t.address }}</div>{% endif %}
+                    {% if t.link %}<div style="margin-top: 0.5rem;"><a href="{{ t.link }}" target="_blank" class="btn btn-xs btn-outline">Open link ↗</a></div>{% endif %}
                 </div>
                 {% endfor %}
 
                 {% for p in existing_plays %}
                 <div class="rec-card rec-cat-activity">
-                    <div class="rec-card-header">
-                        <span class="rec-category-badge">🎯 {{ p.get_play_type_display }}</span>
+                    <div class="rec-card-header" style="display:flex; justify-content:space-between; gap:0.5rem; margin-bottom:0.4rem;">
+                        <span class="item-type-badge item-type-play">{{ p.get_play_type_display }}</span>
                         {% if p.guest_name %}
-                        <span class="rec-guest-tag">💌 from {{ p.guest_name }}</span>
+                        <span class="text-muted" style="font-size:0.78rem;">from {{ p.guest_name }}</span>
                         {% elif p.recommended_by %}
-                        <span class="rec-recommender">by @{{ p.recommended_by.handle }}</span>
+                        <span class="text-muted" style="font-size:0.78rem;">by @{{ p.recommended_by.handle }}</span>
                         {% endif %}
                     </div>
-                    <h4 class="rec-title">{{ p.title }}</h4>
-                    {% if p.description %}
-                    <p class="rec-desc">{{ p.description }}</p>
-                    {% endif %}
-                    {% if p.address %}
-                    <div class="rec-address">📍 {{ p.address }}</div>
-                    {% endif %}
-                    {% if p.link %}
-                    <div style="margin-top: 0.5rem;">
-                        <a href="{{ p.link }}" target="_blank" class="btn btn-sm btn-outline">View Link ↗</a>
-                    </div>
-                    {% endif %}
+                    <h4 class="rec-title" style="margin:0 0 0.25rem;">{{ p.title }}</h4>
+                    {% if p.description %}<p class="rec-desc" style="font-size:0.84rem; color:var(--text-secondary); margin:0 0 0.4rem;">{{ p.description }}</p>{% endif %}
+                    {% if p.address %}<div class="text-muted" style="font-size:0.8rem;">{{ p.address }}</div>{% endif %}
+                    {% if p.link %}<div style="margin-top: 0.5rem;"><a href="{{ p.link }}" target="_blank" class="btn btn-xs btn-outline">Open link ↗</a></div>{% endif %}
                 </div>
                 {% endfor %}
             </div>

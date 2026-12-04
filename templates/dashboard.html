@@ -1,20 +1,20 @@
 {% extends 'base.html' %}
 
-{% block title %}Dashboard — Sonderring TripSpaces{% endblock %}
+{% block title %}Your Trips — Sonderring{% endblock %}
 
 {% block content %}
 <div class="dashboard-hero">
     <div class="hero-left">
-        <span class="hero-pill">✨ Travel Collaboration Hub</span>
-        <h1 class="hero-title">Welcome home, {{ current_user.full_name }}</h1>
-        <p class="hero-subtitle">Plan upcoming journeys, coordinate group transit and stays, and keep all booking confirmation codes encrypted.</p>
+        <h1 class="hero-title">Your trips</h1>
+        <p class="hero-subtitle">Upcoming journeys and shared plans.</p>
     </div>
-    <div class="hero-actions" style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
-        <button type="button" class="btn btn-outline btn-lg" onclick="openModal('createPotentialTripModal')">
-            + New Potential Trip
+    <div class="hero-actions">
+        <button type="button" class="btn btn-blush" onclick="openModal('createPotentialTripModal')">
+            New potential trip
         </button>
-        <button type="button" class="btn btn-primary btn-lg" onclick="openModal('createTripModal')">
-            <span class="btn-icon">+</span> Create a New Trip!
+        <button type="button" class="btn btn-primary" onclick="openModal('createTripModal')">
+            <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+            <span>New trip</span>
         </button>
     </div>
 </div>
@@ -24,74 +24,77 @@
      ========================================== -->
 <section class="trips-section">
     <div class="section-header">
-        <div class="section-title-wrap">
-            <h2 class="section-title">Current & Upcoming Trips</h2>
-            <span class="section-counter">{{ upcoming_trips.count }} Active</span>
+        <div>
+            <div class="section-title-wrap">
+                <h2 class="section-title">Upcoming &amp; Current</h2>
+                <span class="section-counter">{{ upcoming_trips.count }}</span>
+            </div>
         </div>
-        <p class="section-desc">Active and upcoming itineraries where you are an Organizer or Invited Tripper.</p>
     </div>
 
     {% if upcoming_trips %}
     <div class="trips-grid">
         {% for trip in upcoming_trips %}
         <div class="trip-card" onclick="goToTrip(event, '{% url 'core:trip_workspace' trip.id %}')">
-            <div class="trip-card-header">
-                <span class="trip-location-badge">📍 {{ trip.location }}</span>
-                {% if trip.id in editable_trip_ids %}
-                <form method="POST" action="{% url 'core:update_trip_status' trip.id %}" class="inline-status-form trip-status-form" onclick="event.stopPropagation();" style="display: inline-flex; align-items: center; margin: 0;">
-                    {% csrf_token %}
-                    <input type="hidden" name="next" value="{% url 'core:dashboard' %}">
-                    <select name="status" 
-                            class="status-pill status-{{ trip.status|lower }} trip-status-select" 
-                            data-current-status="{{ trip.status }}"
-                            data-trip-id="{{ trip.id }}"
-                            onchange="updateTripStatus(this, '{{ trip.id }}')"
-                            onclick="event.stopPropagation();"
-                            onmousedown="event.stopPropagation();"
-                            title="Change TripSpace Status (Upcoming, Current, Past)">
-                        <option value="UPCOMING" {% if trip.status == 'UPCOMING' %}selected{% endif %}>📅 Upcoming</option>
-                        <option value="CURRENT" {% if trip.status == 'CURRENT' %}selected{% endif %}>🔥 Current</option>
-                        <option value="PAST" {% if trip.status == 'PAST' %}selected{% endif %}>🏛️ Past</option>
-                    </select>
-                </form>
-                {% else %}
-                <span class="status-pill status-{{ trip.status|lower }}">{{ trip.get_status_display }}</span>
-                {% endif %}
+            <div class="trip-card-cover cover-variant-{% cycle '0' '1' '2' '3' %}" aria-hidden="true">
+                <svg class="trip-card-cover-svg" viewBox="0 0 400 140" preserveAspectRatio="none">
+                    <circle cx="315" cy="40" r="24" fill="rgba(250, 247, 244, 0.34)"/>
+                    <path d="M0 102 Q90 62 195 92 T400 76 L400 140 L0 140 Z" fill="rgba(164, 80, 36, 0.14)"/>
+                    <path d="M0 116 Q125 84 250 108 T400 98 L400 140 L0 140 Z" fill="rgba(53, 42, 36, 0.12)"/>
+                </svg>
             </div>
-            
-            <h3 class="trip-card-title">
-                <a href="{% url 'core:trip_workspace' trip.id %}" class="trip-card-title-link" onclick="event.stopPropagation();">{{ trip.title }}</a>
-            </h3>
-            <div class="trip-date-row">
-                <span class="calendar-icon">📅</span>
-                <span class="trip-dates">{{ trip.formatted_dates }}</span>
-            </div>
-
-            {% if trip.description %}
-            <p class="trip-card-desc">{{ trip.description|truncatechars:110 }}</p>
-            {% endif %}
-
-            <div class="trip-card-footer">
-                <div class="tripper-stack">
-                    {% for m in trip.members.all|slice:":4" %}
-                    <div class="tripper-avatar" title="@{{ m.user.handle }} ({{ m.role }})">
-                        {% if m.user.profile_image_url %}
-                        <img src="{{ m.user.profile_image_url }}" alt="{{ m.user.handle }}">
-                        {% else %}
-                        <span>{{ m.user.handle|slice:":1"|upper }}</span>
-                        {% endif %}
-                    </div>
-                    {% endfor %}
-                    {% if trip.members.count > 4 %}
-                    <div class="tripper-avatar avatar-overflow">+{{ trip.members.count|add:"-4" }}</div>
+            <div class="trip-card-body">
+                <div class="trip-card-header">
+                    <h3 class="trip-card-title">
+                        <a href="{% url 'core:trip_workspace' trip.id %}" class="trip-card-title-link" onclick="event.stopPropagation();">{{ trip.title }}</a>
+                    </h3>
+                    {% if trip.id in editable_trip_ids %}
+                    <form method="POST" action="{% url 'core:update_trip_status' trip.id %}" class="inline-status-form trip-status-form" onclick="event.stopPropagation();" style="display: inline-flex; align-items: center; margin: 0;">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{% url 'core:dashboard' %}">
+                        <select name="status"
+                                class="status-pill status-{{ trip.status|lower }} trip-status-select"
+                                data-current-status="{{ trip.status }}"
+                                data-trip-id="{{ trip.id }}"
+                                onchange="updateTripStatus(this, '{{ trip.id }}')"
+                                onclick="event.stopPropagation();"
+                                onmousedown="event.stopPropagation();"
+                                aria-label="TripSpace Status"
+                                title="Change TripSpace Status">
+                            <option value="UPCOMING" {% if trip.status == 'UPCOMING' %}selected{% endif %}>Upcoming</option>
+                            <option value="CURRENT" {% if trip.status == 'CURRENT' %}selected{% endif %}>Current</option>
+                            <option value="PAST" {% if trip.status == 'PAST' %}selected{% endif %}>Past</option>
+                        </select>
+                    </form>
+                    {% else %}
+                    <span class="status-pill status-{{ trip.status|lower }}">{{ trip.get_status_display }}</span>
                     {% endif %}
                 </div>
 
-                <div class="trip-stats-badges">
-                    <span class="stat-pill" title="Move (Transportation)">✈️ {{ trip.moves.count }}</span>
-                    <span class="stat-pill" title="Stay (Accommodations)">🏨 {{ trip.stays.count }}</span>
-                    <span class="stat-pill" title="Taste (Food & Drink)">🍽️ {{ trip.tastes.count }}</span>
-                    <span class="stat-pill" title="Play (Activities)">🎯 {{ trip.plays.count }}</span>
+                <div class="trip-date-row">
+                    <span class="trip-dates">{{ trip.formatted_dates }}</span>
+                </div>
+                <div class="trip-location-line">{{ trip.location }}</div>
+
+                {% if trip.description %}
+                <p class="trip-card-desc">{{ trip.description|truncatechars:100 }}</p>
+                {% endif %}
+
+                <div class="trip-card-footer">
+                    <div class="tripper-stack">
+                        {% for m in trip.members.all|slice:":4" %}
+                        <div class="tripper-avatar" title="{{ m.user.full_name }} (@{{ m.user.handle }})">
+                            {% if m.user.profile_image_url %}
+                            <img src="{{ m.user.profile_image_url }}" alt="{{ m.user.handle }}">
+                            {% else %}
+                            <span>{{ m.user.handle|slice:":1"|upper }}</span>
+                            {% endif %}
+                        </div>
+                        {% endfor %}
+                        {% if trip.members.count > 4 %}
+                        <div class="tripper-avatar avatar-overflow">+{{ trip.members.count|add:"-4" }}</div>
+                        {% endif %}
+                    </div>
                 </div>
             </div>
         </div>
@@ -99,89 +102,72 @@
     </div>
     {% else %}
     <div class="empty-state">
-        <div class="empty-icon">🗺️</div>
+        <div class="empty-icon">
+            <svg class="ui-icon ui-icon-lg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+        </div>
         <h3>No upcoming trips yet</h3>
-        <p>Start planning your next adventure with friends by creating a new TripSpace.</p>
-        <button class="btn btn-primary" onclick="openModal('createTripModal')">Create Your First Trip</button>
+        <p>Start planning your next getaway by creating a TripSpace.</p>
+        <button type="button" class="btn btn-primary" onclick="openModal('createTripModal')">Create your first trip</button>
     </div>
     {% endif %}
 </section>
 
 <!-- ==========================================
-     1.5. POTENTIAL TRIPS (PRE-TRIP POLLS)
+     2. POTENTIAL TRIPS (PRE-TRIP IDEAS & POLLS)
      ========================================== -->
 <section class="trips-section potential-trips-dashboard-section">
-    <div class="section-header" style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 0.75rem;">
+    <div class="section-header">
         <div>
             <div class="section-title-wrap">
-                <h2 class="section-title">Potential Trips</h2>
+                <h2 class="section-title">Potential trips</h2>
                 <span class="section-counter">{{ potential_trips|length }}</span>
             </div>
-            <p class="section-desc">Collect trip ideas and create targeted polls for your group before converting into a TripSpace.</p>
         </div>
-        <div style="display: flex; gap: 0.5rem;">
-            <a href="{% url 'core:potential_trips_list' %}" class="btn btn-outline btn-sm">View All ➔</a>
-            <button type="button" class="btn btn-primary btn-sm" onclick="openModal('createPotentialTripModal')">+ New Potential Trip</button>
+        <div class="hero-actions">
+            <a href="{% url 'core:potential_trips_list' %}" class="btn btn-ghost btn-sm">View all</a>
+            <button type="button" class="btn btn-outline btn-sm" onclick="openModal('createPotentialTripModal')">+ New potential trip</button>
         </div>
     </div>
 
     {% if potential_trips %}
-    <div class="trips-grid">
+    <div class="ptrip-compact-grid">
         {% for pt in potential_trips %}
-        <div class="trip-card ptrip-card" onclick="goToTrip(event, '{% url 'core:potential_trip_workspace' pt.id %}')">
-            <div class="trip-card-header">
-                <span class="trip-location-badge">
-                    {% if pt.locked_place_option %}🔒 {{ pt.locked_place_option.title }}
-                    {% elif pt.location %}📍 {{ pt.location }}
-                    {% else %}📍 Place TBD{% endif %}
-                </span>
-                <span class="status-pill ptrip-status-{{ pt.status|lower }}">
-                    {% if pt.polls.count > 0 %}{{ pt.polls.count }} Poll{{ pt.polls.count|pluralize }}{% else %}Planning{% endif %}
-                </span>
+        <div class="ptrip-card" onclick="goToTrip(event, '{% url 'core:potential_trip_workspace' pt.id %}')">
+            <div class="trip-card-header" style="margin-bottom: 0.25rem;">
+                <h3 class="trip-card-title" style="font-size: 1rem;">
+                    <a href="{% url 'core:potential_trip_workspace' pt.id %}" class="trip-card-title-link" onclick="event.stopPropagation();">{{ pt.title }}</a>
+                </h3>
             </div>
-            <h3 class="trip-card-title">
-                <a href="{% url 'core:potential_trip_workspace' pt.id %}" class="trip-card-title-link" onclick="event.stopPropagation();">{{ pt.title }}</a>
-            </h3>
-            <div class="trip-date-row">
-                <span class="calendar-icon">📅</span>
-                <span class="trip-dates">
-                    {% if pt.locked_date_option %}
-                        Locked: {{ pt.locked_date_option.title }}
-                    {% elif pt.formatted_dates %}
-                        {{ pt.formatted_dates }}
-                    {% else %}
-                        Dates TBD
-                    {% endif %}
-                </span>
-            </div>
-            {% if pt.description %}
-            <p class="trip-card-desc">{{ pt.description|truncatechars:100 }}</p>
-            {% endif %}
-            <div class="trip-card-footer">
-                <span class="stat-pill">💡 {{ pt.options.count }} Option{{ pt.options.count|pluralize }}</span>
-                <span class="stat-pill">🗳️ {{ pt.polls.count }} Poll{{ pt.polls.count|pluralize }}</span>
+            <div class="ptrip-card-meta">
+                <span>{% if pt.polls.count > 0 %}{{ pt.polls.count }} poll{{ pt.polls.count|pluralize }}{% else %}Planning{% endif %}</span>
+                <span>·</span>
+                <span>{{ pt.options.count }} idea{{ pt.options.count|pluralize }}</span>
+                {% if pt.locked_place_option %}
+                <span>· {{ pt.locked_place_option.title }}</span>
+                {% elif pt.location %}
+                <span>· {{ pt.location }}</span>
+                {% endif %}
             </div>
         </div>
         {% endfor %}
     </div>
     {% else %}
     <div class="ptrip-empty-banner">
-        <span>✨ Planning a future getaway? Start a Potential Trip to save ideas and create polls whenever you're ready.</span>
-        <button type="button" class="btn btn-outline btn-sm" onclick="openModal('createPotentialTripModal')">New Potential Trip</button>
+        <span>Planning a future getaway? Collect ideas and run a quick group poll before creating a TripSpace.</span>
+        <button type="button" class="btn btn-blush btn-sm" onclick="openModal('createPotentialTripModal')">New potential trip</button>
     </div>
     {% endif %}
 </section>
 
 <!-- ==========================================
-     2. PAST TRIPS (HISTORICAL ARCHIVE)
+     3. PAST TRIPS (ARCHIVE)
      ========================================== -->
 <section class="trips-section past-trips-section">
     <div class="section-header">
         <div class="section-title-wrap">
-            <h2 class="section-title">Your Past Trips</h2>
-            <span class="section-counter">{{ past_trips.count }} Archived</span>
+            <h2 class="section-title">Past trips</h2>
+            <span class="section-counter">{{ past_trips.count }}</span>
         </div>
-        <p class="section-desc">Completed travel memories and reference itineraries from your Sonderring archives.</p>
     </div>
 
     <div class="past-trips-grid">
@@ -192,7 +178,8 @@
                     <a href="{% url 'core:trip_workspace' trip.id %}" class="trip-card-title-link" onclick="event.stopPropagation();">{{ trip.title }}</a>
                 </h4>
                 <div class="past-trip-meta">
-                    <span class="past-trip-location" title="{{ trip.location }}">📍 {{ trip.location }}</span>
+                    <span class="past-trip-location" title="{{ trip.location }}">{{ trip.location }}</span>
+                    <span>·</span>
                     <span class="past-trip-date">{{ trip.formatted_dates }}</span>
                 </div>
             </div>
@@ -201,27 +188,28 @@
                 <form method="POST" action="{% url 'core:update_trip_status' trip.id %}" class="inline-status-form trip-status-form" onclick="event.stopPropagation();">
                     {% csrf_token %}
                     <input type="hidden" name="next" value="{% url 'core:dashboard' %}">
-                    <select name="status" 
-                            class="status-pill status-{{ trip.status|lower }} trip-status-select" 
+                    <select name="status"
+                            class="status-pill status-{{ trip.status|lower }} trip-status-select"
                             data-current-status="{{ trip.status }}"
                             data-trip-id="{{ trip.id }}"
                             onchange="updateTripStatus(this, '{{ trip.id }}')"
                             onclick="event.stopPropagation();"
                             onmousedown="event.stopPropagation();"
-                            title="Change TripSpace Status (Upcoming, Current, Past)">
-                        <option value="UPCOMING" {% if trip.status == 'UPCOMING' %}selected{% endif %}>📅 Upcoming</option>
-                        <option value="CURRENT" {% if trip.status == 'CURRENT' %}selected{% endif %}>🔥 Current</option>
-                        <option value="PAST" {% if trip.status == 'PAST' %}selected{% endif %}>🏛️ Past</option>
+                            aria-label="TripSpace Status"
+                            title="Change TripSpace Status">
+                        <option value="UPCOMING" {% if trip.status == 'UPCOMING' %}selected{% endif %}>Upcoming</option>
+                        <option value="CURRENT" {% if trip.status == 'CURRENT' %}selected{% endif %}>Current</option>
+                        <option value="PAST" {% if trip.status == 'PAST' %}selected{% endif %}>Past</option>
                     </select>
                 </form>
                 {% else %}
                 <span class="status-pill status-{{ trip.status|lower }}">{{ trip.get_status_display }}</span>
                 {% endif %}
-                <span class="past-trip-arrow">➔</span>
+                <svg class="ui-icon ui-icon-sm" style="color: var(--text-light);" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>
             </div>
         </div>
         {% empty %}
-        <p class="text-muted">No past trips archived yet.</p>
+        <p class="text-muted" style="font-size: 0.88rem;">No past trips archived yet.</p>
         {% endfor %}
     </div>
 </section>

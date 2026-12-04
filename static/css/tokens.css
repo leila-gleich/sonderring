@@ -1,0 +1,86 @@
+/* ==========================================================================
+   SONDERRING DESERT MINIMALIST DESIGN TOKENS
+   Neutral desert palette (blush, canyon rose, warm sand, terracotta, sage)
+   Normal single-storey "g" minimalist typography (Avenir / Mulish / Mallanna)
+   Virtually zero outlines — separation via tonal fills & diffused elevation
+   ========================================================================== */
+
+:root {
+    /* Core Desert Swatches (from user palette references) */
+    --desert-alabaster: #FAF7F4;
+    --desert-sand-soft: #F5EEE8;
+    --desert-blush-sand: #F3EAE3;
+    --desert-sand-hover: #ECE1D8;
+    --desert-input: #F4EEE9;
+    --desert-input-focus: #EFE7E0;
+    --desert-card: #FFFFFF;
+
+    --blush-shell: #E1CFC6;
+    --desert-blush: #DEB9A9;
+    --canyon-rose: #DBAF9C;
+    --coral-clay: #E78C80;
+    --coral-soft: #F7E1DD;
+    --sunbaked-terracotta: #BA7B55;
+    --rust-terracotta: #A45024;
+    --warm-sand-brown: #B6886A;
+    --warm-ochre: #CC8245;
+    --ochre-soft: #F6E9DA;
+    --sage-whisper: #C1C3A7;
+    --desert-sage: #7C896F;
+    --sage-soft: #E5E8DC;
+    --deep-olive: #6C6642;
+
+    /* Semantic Mappings (also overrides legacy style.css tokens) */
+    --primary: var(--sunbaked-terracotta);
+    --primary-hover: var(--rust-terracotta);
+    --primary-light: #F3E5DC;
+    --primary-border: transparent;
+
+    --success: var(--deep-olive);
+    --success-light: var(--sage-soft);
+    --success-border: transparent;
+
+    --amber: #9E6530;
+    --amber-light: var(--ochre-soft);
+    --amber-border: transparent;
+
+    --danger: #B85245;
+    --danger-light: var(--coral-soft);
+    --danger-border: transparent;
+
+    --bg-page: var(--desert-alabaster);
+    --bg-sidebar: var(--desert-sand-soft);
+    --bg-surface: var(--desert-blush-sand);
+    --bg-card: var(--desert-card);
+
+    --border-color: rgba(53, 42, 36, 0.06);
+    --border-subtle: rgba(53, 42, 36, 0.045);
+    --divider: rgba(53, 42, 36, 0.07);
+
+    /* Typography — Warm Espresso & Warm Taupe */
+    --text-main: #352A24;
+    --text-secondary: #594A42;
+    --text-muted: #7D6D63;
+    --text-light: #A6978D;
+
+    /* Normal single-storey lowercase "g", slightly rounded, refined */
+    --font-heading: 'Avenir Next', 'Avenir', 'Mulish', 'Mallanna', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-body: 'Avenir Next', 'Avenir', 'Mulish', 'Mallanna', -apple-system, BlinkMacSystemFont, sans-serif;
+
+    /* Radii */
+    --radius-xs: 8px;
+    --radius-sm: 10px;
+    --radius-md: 14px;
+    --radius-lg: 18px;
+    --radius-xl: 22px;
+    --radius-full: 9999px;
+
+    /* Diffused Warm Elevation (replaces hard borders) */
+    --shadow-sm: 0 1px 6px rgba(53, 42, 36, 0.04);
+    --shadow-md: 0 4px 18px rgba(53, 42, 36, 0.06);
+    --shadow-lg: 0 12px 32px rgba(53, 42, 36, 0.09);
+    --shadow-drawer: -12px 0 40px rgba(53, 42, 36, 0.10);
+
+    /* Layout Transitions */
+    --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+}

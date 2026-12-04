@@ -5,13 +5,13 @@
 {% block content %}
 <div class="dashboard-hero">
     <div class="hero-left">
-        <span class="hero-pill">✨ Pre-Trip Brainstorming &amp; Polls</span>
-        <h1 class="hero-title">Potential Trips</h1>
-        <p class="hero-subtitle">Gather ideas for upcoming trips, create targeted polls for your group (no account needed), and convert winners straight into a TripSpace.</p>
+        <h1 class="hero-title">Potential trips</h1>
+        <p class="hero-subtitle">Collect ideas, run quick group polls with no account needed, and convert winners into a TripSpace.</p>
     </div>
     <div class="hero-actions">
-        <button type="button" class="btn btn-primary btn-lg btn-modern" onclick="openModal('createPotentialTripModal')">
-            <span class="btn-icon">+</span> New Potential Trip
+        <button type="button" class="btn btn-primary" onclick="openModal('createPotentialTripModal')">
+            <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+            <span>New potential trip</span>
         </button>
     </div>
 </div>
@@ -19,31 +19,24 @@
 <section class="trips-section">
     <div class="section-header">
         <div class="section-title-wrap">
-            <h2 class="section-title">Active Potential Trips</h2>
+            <h2 class="section-title">Active potential trips</h2>
             <span class="section-counter">{{ active_ptrips|length }}</span>
         </div>
-        <p class="section-desc">Potential trips where you're collecting ideas or polling your group.</p>
     </div>
 
     {% if active_ptrips %}
     <div class="trips-grid">
         {% for pt in active_ptrips %}
-        <div class="trip-card ptrip-card" onclick="goToTrip(event, '{% url 'core:potential_trip_workspace' pt.id %}')">
+        <div class="trip-card ptrip-card" style="padding: 1.25rem;" onclick="goToTrip(event, '{% url 'core:potential_trip_workspace' pt.id %}')">
             <div class="trip-card-header">
-                <span class="trip-location-badge">
-                    {% if pt.locked_place_option %}🔒 {{ pt.locked_place_option.title }}
-                    {% elif pt.location %}📍 {{ pt.location }}
-                    {% else %}📍 Place TBD{% endif %}
-                </span>
+                <h3 class="trip-card-title">
+                    <a href="{% url 'core:potential_trip_workspace' pt.id %}" class="trip-card-title-link" onclick="event.stopPropagation();">{{ pt.title }}</a>
+                </h3>
                 <span class="status-pill ptrip-status-{{ pt.status|lower }}">
                     {% if pt.polls.count > 0 %}{{ pt.polls.count }} Poll{{ pt.polls.count|pluralize }}{% else %}Planning{% endif %}
                 </span>
             </div>
-            <h3 class="trip-card-title">
-                <a href="{% url 'core:potential_trip_workspace' pt.id %}" class="trip-card-title-link" onclick="event.stopPropagation();">{{ pt.title }}</a>
-            </h3>
             <div class="trip-date-row">
-                <span class="calendar-icon">📅</span>
                 <span class="trip-dates">
                     {% if pt.locked_date_option %}
                         Locked: {{ pt.locked_date_option.title }}
@@ -54,22 +47,30 @@
                     {% endif %}
                 </span>
             </div>
+            <div class="trip-location-line">
+                {% if pt.locked_place_option %}{{ pt.locked_place_option.title }}
+                {% elif pt.location %}{{ pt.location }}
+                {% else %}Place TBD{% endif %}
+            </div>
             {% if pt.description %}
-            <p class="trip-card-desc">{{ pt.description|truncatechars:110 }}</p>
+            <p class="trip-card-desc">{{ pt.description|truncatechars:100 }}</p>
             {% endif %}
-            <div class="trip-card-footer">
-                <span class="stat-pill">💡 {{ pt.options.count }} Option{{ pt.options.count|pluralize }}</span>
-                <span class="stat-pill">🗳️ {{ pt.polls.count }} Poll{{ pt.polls.count|pluralize }}</span>
+            <div class="ptrip-card-meta" style="margin-top: auto; padding-top: 0.5rem;">
+                <span>{{ pt.options.count }} idea{{ pt.options.count|pluralize }}</span>
+                <span>·</span>
+                <span>{{ pt.polls.count }} poll{{ pt.polls.count|pluralize }}</span>
             </div>
         </div>
         {% endfor %}
     </div>
     {% else %}
     <div class="empty-state">
-        <div class="empty-icon">✨</div>
+        <div class="empty-icon">
+            <svg class="ui-icon ui-icon-lg" viewBox="0 0 24 24"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4"/></svg>
+        </div>
         <h3>No potential trips yet</h3>
-        <p>Start a potential trip with just a name, collect Stay, Move, Taste, and Play ideas, and spin up polls whenever you want group input.</p>
-        <button type="button" class="btn btn-primary btn-modern" onclick="openModal('createPotentialTripModal')">+ New Potential Trip</button>
+        <p>Start with a name, collect Stay, Move, Taste, and Play ideas, and create polls whenever your group is ready.</p>
+        <button type="button" class="btn btn-primary" onclick="openModal('createPotentialTripModal')">New potential trip</button>
     </div>
     {% endif %}
 </section>
@@ -78,10 +79,9 @@
 <section class="trips-section past-trips-section">
     <div class="section-header">
         <div class="section-title-wrap">
-            <h2 class="section-title">Converted &amp; Closed Polls</h2>
+            <h2 class="section-title">Converted &amp; closed</h2>
             <span class="section-counter">{{ past_ptrips|length }}</span>
         </div>
-        <p class="section-desc">Polls that graduated into TripSpaces or were closed.</p>
     </div>
 
     <div class="past-trips-grid">
@@ -92,15 +92,15 @@
                     <a href="{% url 'core:potential_trip_workspace' pt.id %}" class="trip-card-title-link" onclick="event.stopPropagation();">{{ pt.title }}</a>
                 </h4>
                 <div class="past-trip-meta">
-                    <span>👥 {{ pt.participants.count }} respondent{{ pt.participants.count|pluralize }}</span>
+                    <span>{{ pt.participants.count }} respondent{{ pt.participants.count|pluralize }}</span>
                     {% if pt.converted_trip %}
-                    <span>· <a href="{% url 'core:trip_workspace' pt.converted_trip.id %}" onclick="event.stopPropagation();">Open TripSpace ↗</a></span>
+                    <span>· <a href="{% url 'core:trip_workspace' pt.converted_trip.id %}" onclick="event.stopPropagation();">Open TripSpace</a></span>
                     {% endif %}
                 </div>
             </div>
             <div class="past-trip-actions">
                 <span class="status-pill ptrip-status-{{ pt.status|lower }}">{{ pt.get_status_display }}</span>
-                <span class="past-trip-arrow">➔</span>
+                <svg class="ui-icon ui-icon-sm" style="color: var(--text-light);" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>
             </div>
         </div>
         {% endfor %}

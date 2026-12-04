@@ -6,13 +6,12 @@
 <div class="login-wrapper">
     <div class="login-card">
         <div class="login-header">
-            <span class="logo-mark" style="font-size: 2.5rem;">🪐</span>
-            <h1 class="login-title">Join Sonderring</h1>
-            <p class="login-subtitle">Create your traveler profile and start collaborating on trips.</p>
+            <span class="login-brand">Sonderring</span>
+            <h1 class="login-title">Create your account</h1>
+            <p class="login-subtitle">Start planning trips together with your group.</p>
         </div>
 
         {% if ENABLE_GOOGLE_OAUTH %}
-        <!-- Feature-Flagged Google OAuth -->
         <div class="oauth-section">
             <a href="{% url 'oauth:google_login' %}" class="btn-google btn-block">
                 <svg width="18" height="18" viewBox="0 0 18 18">
@@ -26,11 +25,10 @@
         </div>
 
         <div class="login-divider">
-            <span>OR REGISTER WITH EMAIL</span>
+            <span>or register with email</span>
         </div>
         {% endif %}
 
-        <!-- Registration Form -->
         <form method="POST" action="{% url 'core:signup' %}" class="login-form">
             {% csrf_token %}
             {% if next %}
@@ -39,21 +37,21 @@
 
             <div class="form-group">
                 <label for="nameInput" class="form-label">Full Name</label>
-                <input type="text" id="nameInput" name="full_name" class="form-control" placeholder="e.g. Leila Gleich" required autofocus>
+                <input type="text" id="nameInput" name="full_name" class="form-control" placeholder="Leila Gleich" required autofocus>
             </div>
 
             <div class="form-group">
-                <label for="handleInput" class="form-label">Unique Travel Handle</label>
+                <label for="handleInput" class="form-label">Travel Handle</label>
                 <div class="input-prefix-wrapper">
                     <span class="input-prefix">@</span>
-                    <input type="text" id="handleInput" name="handle" class="form-control input-with-prefix" placeholder="e.g. leila" required>
+                    <input type="text" id="handleInput" name="handle" class="form-control input-with-prefix" placeholder="leila" required>
                 </div>
-                <small class="form-hint">Used by companions to invite you to trips. Letters, numbers, and underscores.</small>
+                <small class="form-hint">Letters, numbers, and underscores.</small>
             </div>
 
             <div class="form-group">
                 <label for="emailInput" class="form-label">Email Address</label>
-                <input type="email" id="emailInput" name="email" class="form-control" placeholder="e.g. traveler@example.com" required>
+                <input type="email" id="emailInput" name="email" class="form-control" placeholder="traveler@example.com" required>
             </div>
 
             <div class="form-group">
@@ -66,7 +64,7 @@
                 <input type="password" id="passwordConfirmInput" name="password_confirm" class="form-control" placeholder="Re-enter your password" minlength="8" required>
             </div>
 
-            <button type="submit" class="btn btn-primary btn-block btn-lg" style="margin-top: 1rem;">
+            <button type="submit" class="btn btn-primary btn-block btn-lg" style="margin-top: 0.75rem;">
                 Create Account
             </button>
         </form>

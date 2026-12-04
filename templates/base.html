@@ -8,24 +8,24 @@
     <link rel="icon" type="image/png" href="{% static 'images/favicon.png' %}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Mallanna&family=Mulish:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/tokens.css' %}">
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
+    <link rel="stylesheet" href="{% static 'css/desert.css' %}">
 </head>
-<body>
+<body class="{% block body_class %}{% endblock %}">
     <header class="navbar">
         <div class="nav-left">
-            <a href="{% url 'core:dashboard' %}" class="logo">
-                <span class="logo-mark">🪐</span> Sonderring
-            </a>
-            <span class="nav-tagline">Friend Group Travel Hub</span>
+            <a href="{% url 'core:dashboard' %}" class="logo">Sonderring</a>
         </div>
-        <nav class="nav-links">
+        <nav class="nav-links" aria-label="Primary">
             {% if current_user %}
             <div class="nav-dropdown-wrapper">
                 <div class="nav-split-link">
-                    <a href="{% url 'core:dashboard' %}" class="nav-link">TripSpaces</a>
-                    <button type="button" class="btn-nav-dropdown" onclick="toggleDropdown('tripspacesDropdownMenu')" aria-label="Toggle Active TripSpaces Menu" title="Quick-switch to an active TripSpace">
-                        <span class="nav-trips-badge">{{ nav_active_trips|length }}</span> ▾
+                    <a href="{% url 'core:dashboard' %}" class="nav-link {% if request.resolver_match.url_name == 'dashboard' or request.resolver_match.url_name == 'trip_workspace' %}active{% endif %}">TripSpaces</a>
+                    <button type="button" class="btn-nav-dropdown" onclick="toggleDropdown('tripspacesDropdownMenu')" aria-label="Toggle Active TripSpaces Menu" title="Switch to an active TripSpace">
+                        <span class="nav-trips-badge">{{ nav_active_trips|length }}</span>
+                        <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
                     </button>
                 </div>
                 <div id="tripspacesDropdownMenu" class="tripspaces-dropdown-menu">
@@ -38,10 +38,10 @@
                         <a href="{% url 'core:trip_workspace' nav_trip.id %}" class="dropdown-item tripspace-dropdown-item {% if trip and trip.id == nav_trip.id %}active-tripspace{% endif %}">
                             <div class="tripspace-dropdown-main">
                                 <span class="tripspace-dropdown-title">{{ nav_trip.title }}</span>
-                                <span class="status-pill status-{{ nav_trip.status|lower }}">{{ nav_trip.get_status_display }}</span>
+                                <span class="status-pill status-{{ nav_trip.status|lower }} status-pill-trip-{{ nav_trip.id }}">{{ nav_trip.get_status_display }}</span>
                             </div>
                             <div class="tripspace-dropdown-meta">
-                                <span>📍 {{ nav_trip.location|truncatechars:32 }}</span>
+                                <span>{{ nav_trip.location|truncatechars:32 }}</span>
                                 <span>· {{ nav_trip.formatted_dates }}</span>
                             </div>
                         </a>
@@ -52,9 +52,13 @@
                         {% endfor %}
                     </div>
                     <div class="dropdown-divider"></div>
-                    <a href="{% url 'core:dashboard' %}" class="dropdown-item">🗺️ View All TripSpaces</a>
+                    <a href="{% url 'core:dashboard' %}" class="dropdown-item">
+                        <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                        <span>View All TripSpaces</span>
+                    </a>
                     <button type="button" class="dropdown-item dropdown-action-primary" onclick="closeAllDropdowns(); openModal('createTripModal')">
-                        ✨ + Create a New TripSpace
+                        <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+                        <span>New TripSpace</span>
                     </button>
                 </div>
             </div>
@@ -62,20 +66,18 @@
             <a href="{% url 'core:dashboard' %}" class="nav-link">TripSpaces</a>
             {% endif %}
             {% if current_user %}
-            <a href="{% url 'core:potential_trips_list' %}" class="nav-link nav-potential-link">
+            <a href="{% url 'core:potential_trips_list' %}" class="nav-link nav-potential-link {% if 'potential_trip' in request.resolver_match.url_name %}active{% endif %}">
                 Potential Trips{% if nav_potential_trips_count %} <span class="nav-trips-badge">{{ nav_potential_trips_count }}</span>{% endif %}
             </a>
             {% endif %}
-            <a href="{% url 'core:profile' %}" class="nav-link">Profile</a>
-            <a href="http://sonderring.com" target="_blank" class="nav-link">Prototype ↗</a>
-            {% if current_user %}
-            <button type="button" class="btn btn-sm btn-primary nav-create-btn" onclick="openModal('createTripModal')">
-                + Create Trip
-            </button>
-            {% endif %}
+            <a href="{% url 'core:profile' %}" class="nav-link {% if request.resolver_match.url_name == 'profile' %}active{% endif %}">Profile</a>
         </nav>
         <div class="nav-right">
             {% if current_user %}
+            <button type="button" class="btn btn-sm btn-primary nav-create-btn" onclick="openModal('createTripModal')">
+                <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+                <span>New Trip</span>
+            </button>
             <div class="user-menu-wrapper">
                 <a href="{% url 'core:profile' %}" class="user-pill" title="View Profile">
                     {% if current_user.profile_image_url %}
@@ -88,36 +90,41 @@
                         <span class="user-handle">@{{ current_user.handle }}</span>
                     </div>
                 </a>
-                <!-- Switcher Dropdown Trigger -->
-                <button type="button" class="btn-user-switch" onclick="toggleDropdown('userSwitchMenu')" title="Switch User / Logout">
-                    ▾
+                <button type="button" class="btn-user-switch" onclick="toggleDropdown('userSwitchMenu')" aria-label="Account Menu" title="Account Menu">
+                    <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
                 </button>
                 <div id="userSwitchMenu" class="user-dropdown-menu">
                     <div class="dropdown-header">
                         <span class="text-muted">Signed in as</span>
                         <strong>{{ current_user.full_name }}</strong>
                     </div>
-                    <a href="{% url 'core:profile' %}" class="dropdown-item">👤 View My Profile</a>
+                    <a href="{% url 'core:profile' %}" class="dropdown-item">
+                        <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
+                        <span>View Profile</span>
+                    </a>
                     {% if ENABLE_DEMO_SWITCHER and all_users %}
                     <div class="dropdown-divider"></div>
-                    <div class="dropdown-label">Switch Active User (Demo):</div>
+                    <div class="dropdown-label">Switch Active User</div>
                     {% for u in all_users %}
                     <form method="POST" action="{% url 'core:switch_user' %}" class="dropdown-switch-form">
                         {% csrf_token %}
                         <input type="hidden" name="user_id" value="{{ u.id }}">
                         <button type="submit" class="dropdown-item switch-item {% if current_user.id == u.id %}active-switch{% endif %}">
-                            <span>{% if current_user.id == u.id %}✓{% else %}○{% endif %}</span>
+                            <span>{% if current_user.id == u.id %}●{% else %}○{% endif %}</span>
                             <span>{{ u.full_name }} (@{{ u.handle }})</span>
                         </button>
                     </form>
                     {% endfor %}
                     {% endif %}
                     <div class="dropdown-divider"></div>
-                    <a href="{% url 'core:logout' %}" class="dropdown-item text-danger">🚪 Log Out</a>
+                    <a href="{% url 'core:logout' %}" class="dropdown-item text-danger">
+                        <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                        <span>Log Out</span>
+                    </a>
                 </div>
             </div>
             {% else %}
-            <a href="{% url 'core:login' %}" class="btn btn-primary btn-sm">Log In</a>
+            <a href="{% url 'core:login' %}" class="btn btn-primary btn-sm">Sign In</a>
             {% endif %}
         </div>
     </header>
@@ -126,9 +133,15 @@
     <div class="messages-container">
         {% for message in messages %}
         <div class="alert alert-{{ message.tags }}">
-            <span class="alert-icon">{% if message.tags == 'error' %}⚠️{% else %}✨{% endif %}</span>
+            <span class="alert-icon">
+                {% if message.tags == 'error' %}
+                <svg class="ui-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                {% else %}
+                <svg class="ui-icon" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                {% endif %}
+            </span>
             <span class="alert-text">{{ message }}</span>
-            <button class="alert-close" onclick="this.parentElement.remove()">×</button>
+            <button type="button" class="alert-close" onclick="this.parentElement.remove()" aria-label="Dismiss">×</button>
         </div>
         {% endfor %}
     </div>
@@ -140,8 +153,7 @@
 
     <footer class="footer">
         <div class="footer-content">
-            <p><strong>Sonderring v0</strong> — Collaborative Travel with End-to-End Field-Level Encryption & Hybrid Time Flexibility.</p>
-            <p class="footer-subtext">Designed for friend groups organizing Move, Stay, Taste, and Play.</p>
+            <p>Sonderring · Collaborative trip planning for Move, Stay, Taste, and Play.</p>
         </div>
     </footer>
 
@@ -153,27 +165,29 @@
         <div class="modal-card">
             <div class="modal-header">
                 <div>
-                    <h3 class="modal-title">Create a New TripSpace</h3>
-                    <p class="modal-subtitle">Start organizing a trip with friends with flexible or exact dates.</p>
+                    <h3 class="modal-title">New TripSpace</h3>
+                    <p class="modal-subtitle">Start planning a journey with exact or flexible dates.</p>
                 </div>
-                <button type="button" class="modal-close" onclick="closeModal('createTripModal')">×</button>
+                <button type="button" class="modal-close" onclick="closeModal('createTripModal')" aria-label="Close">
+                    <svg class="ui-icon" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                </button>
             </div>
 
             <form method="POST" action="{% url 'core:create_trip' %}" class="modal-form">
                 {% csrf_token %}
 
                 <div class="form-group">
-                    <label for="tripTitle" class="form-label">Trip Title <span class="required">*</span></label>
-                    <input type="text" id="tripTitle" name="title" class="form-control" placeholder="e.g., Malticilia 26, Iceland Ring Road, Montreal Weekend" required>
+                    <label for="tripTitle" class="form-label">Trip Name <span class="required">*</span></label>
+                    <input type="text" id="tripTitle" name="title" class="form-control" placeholder="e.g. Malticilia 26, Iceland Ring Road, Montreal Weekend" required>
                 </div>
 
                 <div class="form-row">
                     <div class="form-col" style="flex: 2;">
-                        <label for="tripLocation" class="form-label">Destination Location <span class="required">*</span></label>
-                        <input type="text" id="tripLocation" name="location" class="form-control" placeholder="e.g., Malta, Sicily & Gozo" required>
+                        <label for="tripLocation" class="form-label">Destination <span class="required">*</span></label>
+                        <input type="text" id="tripLocation" name="location" class="form-control" placeholder="e.g. Malta, Sicily & Gozo" required>
                     </div>
                     <div class="form-col">
-                        <label for="tripStatus" class="form-label">TripSpace Status</label>
+                        <label for="tripStatus" class="form-label">Status</label>
                         <select id="tripStatus" name="status" class="form-control">
                             <option value="UPCOMING" selected>Upcoming</option>
                             <option value="CURRENT">Current</option>
@@ -183,26 +197,26 @@
                 </div>
 
                 <div class="form-group">
-                    <label for="tripDesc" class="form-label">Overview & Notes (Optional)</label>
-                    <textarea id="tripDesc" name="description" class="form-control" rows="2" placeholder="Brief trip description or goals..."></textarea>
+                    <label for="tripDesc" class="form-label">Notes (Optional)</label>
+                    <textarea id="tripDesc" name="description" class="form-control" rows="2" placeholder="Brief overview or goals..."></textarea>
                 </div>
 
                 <!-- Hybrid Time Granularity Selector -->
                 <div class="form-group">
-                    <label class="form-label">Date Flexibility / Time Granularity</label>
+                    <label class="form-label">When are you going?</label>
                     <div class="granularity-toggle-bar">
                         <label class="granularity-option">
                             <input type="radio" name="time_granularity" value="EXACT_RANGE" checked onchange="updateDateInputs(this.value)">
                             <span class="granularity-box">
                                 <strong>Exact Dates</strong>
-                                <small>Specific calendar range</small>
+                                <small>Specific range</small>
                             </span>
                         </label>
 
                         <label class="granularity-option">
                             <input type="radio" name="time_granularity" value="SEASON_YEAR" onchange="updateDateInputs(this.value)">
                             <span class="granularity-box">
-                                <strong>Season & Year</strong>
+                                <strong>Season</strong>
                                 <small>e.g. Summer 2026</small>
                             </span>
                         </label>
@@ -211,7 +225,7 @@
                             <input type="radio" name="time_granularity" value="MONTH" onchange="updateDateInputs(this.value)">
                             <span class="granularity-box">
                                 <strong>Month Span</strong>
-                                <small>e.g. July–August 2026</small>
+                                <small>e.g. Jul–Aug 2026</small>
                             </span>
                         </label>
 
@@ -219,7 +233,7 @@
                             <input type="radio" name="time_granularity" value="YEAR" onchange="updateDateInputs(this.value)">
                             <span class="granularity-box">
                                 <strong>Year Only</strong>
-                                <small>Broad 2027 season</small>
+                                <small>Broad 2027 plan</small>
                             </span>
                         </label>
                     </div>
