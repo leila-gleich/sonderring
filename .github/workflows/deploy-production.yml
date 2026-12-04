@@ -1,0 +1,96 @@
+name: Deploy to Production (main)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  deploy-production:
+    name: Backup DB, Migrate & Deploy to Cloud Run Production
+    needs: ci
+    if: vars.GCP_PROJECT_ID != ''
+    runs-on: ubuntu-latest
+
+    env:
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      GCP_REGION: ${{ vars.GCP_REGION || 'us-west1' }}
+      GCP_ARTIFACT_REPO: ${{ vars.GCP_ARTIFACT_REPO || 'sonderring' }}
+      PROD_SERVICE: ${{ vars.PROD_SERVICE || 'sonderring' }}
+      PROD_MIGRATE_JOB: ${{ vars.PROD_MIGRATE_JOB || 'sonderring-migrate' }}
+      CLOUD_SQL_INSTANCE: ${{ vars.CLOUD_SQL_INSTANCE || 'sonderring-db' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker "${GCP_REGION}-docker.pkg.dev" --quiet
+
+      - name: Build or reuse immutable SHA container image
+        run: |
+          IMAGE="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/${GCP_ARTIFACT_REPO}/sonderring:${GITHUB_SHA}"
+          if ! gcloud artifacts docker images describe "$IMAGE" >/dev/null 2>&1; then
+            docker build -t "$IMAGE" .
+            docker push "$IMAGE"
+          fi
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
+      - name: Create pre-migration Cloud SQL backup
+        run: |
+          gcloud sql backups create \
+            --instance="${CLOUD_SQL_INSTANCE}" \
+            --description="pre-deploy-${GITHUB_SHA:0:7}"
+
+      - name: Run Django migrations on Production via Cloud Run Job
+        run: |
+          gcloud run jobs update "${PROD_MIGRATE_JOB}" \
+            --image "${IMAGE}" \
+            --region "${GCP_REGION}"
+          gcloud run jobs execute "${PROD_MIGRATE_JOB}" \
+            --region "${GCP_REGION}" \
+            --wait
+
+      - name: Deploy container image to Cloud Run Production
+        run: |
+          gcloud run deploy "${PROD_SERVICE}" \
+            --image "${IMAGE}" \
+            --region "${GCP_REGION}" \
+            --update-env-vars="APP_ENV=production,DJANGO_DEBUG=False,ENABLE_DEMO_SWITCHER=False"
+
+      - name: Write production deployment summary
+        run: |
+          PROD_URL=$(gcloud run services describe "${PROD_SERVICE}" \
+            --region "${GCP_REGION}" \
+            --format='value(status.url)')
+          {
+            echo "## Production Deployment Complete"
+            echo ""
+            echo "- **Service URL:** ${PROD_URL}"
+            echo "- **Image:** \`${IMAGE}\`"
+            echo "- **Pre-deploy SQL backup:** \`pre-deploy-${GITHUB_SHA:0:7}\`"
+            echo ""
+            echo "### Instant Rollback"
+            echo "To roll back traffic to the previous revision in Cloud Run Console, open **Cloud Run → ${PROD_SERVICE} → Revisions → Manage Traffic**."
+          } >> "$GITHUB_STEP_SUMMARY"

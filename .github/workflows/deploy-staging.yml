@@ -1,0 +1,172 @@
+name: Stage Changes & Request Production Confirmation
+
+on:
+  push:
+    branches:
+      - working-dev
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+  pull-requests: write
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  deploy-staging:
+    name: Deploy to Cloud Run Staging
+    needs: ci
+    if: vars.GCP_PROJECT_ID != ''
+    runs-on: ubuntu-latest
+    outputs:
+      staging_url: ${{ steps.get-url.outputs.staging_url }}
+
+    env:
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      GCP_REGION: ${{ vars.GCP_REGION || 'us-west1' }}
+      GCP_ARTIFACT_REPO: ${{ vars.GCP_ARTIFACT_REPO || 'sonderring' }}
+      STAGING_SERVICE: ${{ vars.STAGING_SERVICE || 'sonderring-staging' }}
+      STAGING_MIGRATE_JOB: ${{ vars.STAGING_MIGRATE_JOB || 'sonderring-staging-migrate' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker "${GCP_REGION}-docker.pkg.dev" --quiet
+
+      - name: Build and push immutable SHA container image
+        run: |
+          IMAGE="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/${GCP_ARTIFACT_REPO}/sonderring:${GITHUB_SHA}"
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
+      - name: Run Django migrations on Staging via Cloud Run Job
+        run: |
+          gcloud run jobs update "${STAGING_MIGRATE_JOB}" \
+            --image "${IMAGE}" \
+            --region "${GCP_REGION}"
+          gcloud run jobs execute "${STAGING_MIGRATE_JOB}" \
+            --region "${GCP_REGION}" \
+            --wait
+
+      - name: Deploy container image to Cloud Run Staging
+        run: |
+          gcloud run deploy "${STAGING_SERVICE}" \
+            --image "${IMAGE}" \
+            --region "${GCP_REGION}" \
+            --update-env-vars="APP_ENV=staging"
+
+      - name: Capture live Staging URL
+        id: get-url
+        run: |
+          URL=$(gcloud run services describe "${STAGING_SERVICE}" \
+            --region "${GCP_REGION}" \
+            --format='value(status.url)')
+          echo "staging_url=${URL}" >> "$GITHUB_OUTPUT"
+
+  notify-staging:
+    name: Open/Update Production Confirmation PR & Notify
+    needs: [ci, deploy-staging]
+    if: always() && needs.ci.result == 'success' && (needs.deploy-staging.result == 'success' || needs.deploy-staging.result == 'skipped')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Ensure confirmation PR exists and post staging notification
+        uses: actions/github-script@v7
+        env:
+          STAGING_URL: ${{ needs.deploy-staging.outputs.staging_url || vars.STAGING_URL || '' }}
+        with:
+          script: |
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const stagingUrl = (process.env.STAGING_URL || '').trim();
+
+            // Check if working-dev has commits ahead of main
+            let comparison;
+            try {
+              comparison = await github.rest.repos.compareCommitsWithBasehead({
+                owner,
+                repo,
+                basehead: 'main...working-dev',
+              });
+            } catch (err) {
+              core.warning(`Could not compare main...working-dev: ${err.message}`);
+              return;
+            }
+
+            if (comparison.data.ahead_by === 0) {
+              core.info('working-dev is up to date with main; no promotion PR needed.');
+              return;
+            }
+
+            // Find or create an open promotion PR from working-dev -> main
+            const { data: existingPrs } = await github.rest.pulls.list({
+              owner,
+              repo,
+              head: `${owner}:working-dev`,
+              base: 'main',
+              state: 'open',
+            });
+
+            let pr = existingPrs[0];
+            const stagingLine = stagingUrl
+              ? `\n\n**Live Staging Preview:** ${stagingUrl}`
+              : '\n\n*(Configure `vars.GCP_PROJECT_ID` or `vars.STAGING_URL` per `docs/DEPLOYMENT.md` to attach the live Cloud Run staging URL automatically.)*';
+
+            if (!pr) {
+              const { data: created } = await github.rest.pulls.create({
+                owner,
+                repo,
+                title: 'Release: Promote staged changes to production',
+                head: 'working-dev',
+                base: 'main',
+                body: [
+                  '## Staging Review & Production Promotion',
+                  '',
+                  'Review the changes on Staging, then **Merge** this pull request to deploy them to Production (`main`).',
+                  stagingLine,
+                  '',
+                  '### Pre-Merge Checklist',
+                  '- [ ] CI checks (PostgreSQL 15 tests, migrations, Docker build) passed',
+                  '- [ ] Tested live on Staging (existing trips load, create/edit flows work)',
+                  '- [ ] Any destructive schema change follows the 2-step expand-and-contract rule in `docs/DEPLOYMENT.md`',
+                ].join('\n'),
+              });
+              pr = created;
+            }
+
+            const confirmUrl = pr.html_url;
+            const notificationBody = [
+              `The changes you made are currently staged. Please click [here](${confirmUrl}) to confirm if the changes should be merged and moved to production.`,
+              stagingUrl ? `\n**Live Staging URL:** ${stagingUrl}` : '',
+              `\n*Commit staged:* \`${context.sha.slice(0, 7)}\``,
+            ].filter(Boolean).join('\n');
+
+            await github.rest.issues.createComment({
+              owner,
+              repo,
+              issue_number: pr.number,
+              body: notificationBody,
+            });
+
+            await core.summary
+              .addHeading('Staging Deployment Ready for Confirmation')
+              .addRaw(notificationBody)
+              .write();

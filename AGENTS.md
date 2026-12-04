@@ -158,5 +158,27 @@ All agents, developers, and contributors must treat the following documentation 
 | **Markdown Sync Specification** | Canonical grammar, section ordering, and bidirectional sync protocols with `Trips/*.md`. | [`docs/MARKDOWN_SYNC_SPEC.md`](docs/MARKDOWN_SYNC_SPEC.md) |
 | **Living User Stories & AC** | Active user stories and testable acceptance criteria synchronized with specifications. | [`docs/livingUserStoriesAndAcceptanceCriteria.md`](docs/livingUserStoriesAndAcceptanceCriteria.md) |
 | **Item Attributes Reference** | Field and form input guidelines across all four dimensions. | [`docs/tripItemAttributesReference.md`](docs/tripItemAttributesReference.md) |
+| **Deployment & Staging Process** | Local vs. Staging vs. Production environments, CI/CD, safe migrations, and release confirmation flow. | [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) |
+
+---
+
+## 9. Deployment, Staging & Production Release Protocol (Mandatory)
+
+All AI agents and contributors **must** follow this release process for every code or documentation change:
+
+1. **Never push or merge directly to `main`**:
+   - Commit and push all changes to `working-dev` (or a `feat/*` branch merged into `working-dev`).
+   - `working-dev` is the staging integration branch; `main` is production.
+2. **Pre-Push Verification**:
+   - Before pushing, run `python manage.py makemigrations --check --dry-run` (whenever models are touched) and `python manage.py test`.
+   - For destructive database schema changes (dropping/renaming columns or tables), follow the **2-step expand-and-contract rule** in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) and verify whether `v_itinerary_items` is affected.
+3. **Stage & Open Confirmation PR**:
+   - Push changes to `working-dev` so CI (`.github/workflows/ci.yml`) and Staging deployment (`.github/workflows/deploy-staging.yml`) run automatically.
+   - Ensure an open Pull Request from `working-dev` → `main` exists for the user to review and approve promotion to production.
+4. **Mandatory User Notification**:
+   - After changes are pushed and staged, **always notify the user with this exact message** (replacing `[link]` with a clickable link to the `working-dev` → `main` confirmation PR, and also sharing the live Staging URL if available):
+     > The changes you made are currently staged. Please click [link] to confirm if the changes should be merged and moved to production
+   - **Never** merge `working-dev` into `main` without the user's explicit confirmation.
+
 
 

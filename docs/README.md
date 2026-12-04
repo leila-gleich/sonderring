@@ -31,7 +31,8 @@ All design specifications, data models, and features in Sonderring strictly adhe
 | [**`MARKDOWN_SYNC_SPEC.md`**](MARKDOWN_SYNC_SPEC.md) | **Bidirectional Markdown Sync** | Markdown grammar, section parsing, DB-to-file serialization rules, and deterministic synchronization protocols. |
 | [**`MVP.md`**](MVP.md) | **MVP Scope & Multi-Phase Roadmap** | Phase 1 (MVP In-Scope) features vs. Phase 2 (Live Flight APIs, Places autosuggest) and Phase 3 (Mobile native apps). |
 | [**`TASKS.md`**](TASKS.md) | **Engineering Backlog & Tasks** | Active sprint tasks, urgency levels, status register (`To Do`, `In Progress`, `Complete`), and documentation update obligations. |
-| [**`version-control.md`**](version-control.md) | **Version Control & Changelog** | Git branching model, Conventional Commits standard, PostgreSQL migration governance (0001–0021), and release history (`v0.1.0`–`v0.8.0`). |
+| [**`version-control.md`**](version-control.md) | **Version Control & Changelog** | Git branching model, Conventional Commits standard, PostgreSQL migration governance (0001–0024), and release history (`v0.1.0`–`v0.8.0`). |
+| [**`DEPLOYMENT.md`**](DEPLOYMENT.md) | **Deployment, Staging & Release Process** | Local vs. Staging vs. Production environments, GitHub Actions CI/CD, safe database schema rules, and production confirmation workflow. |
 | [**`refactorCardTemplatesSummary.md`**](refactorCardTemplatesSummary.md) | **UI Architecture Refactor** | Technical review of modular card template partials (`stay_card.html`, `move_card.html`, etc.) and interactive status pills. |
 
 ---

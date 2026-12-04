@@ -24,9 +24,14 @@ def auth_feature_flags(request):
                 status__in=['POLLING', 'DATES_LOCKED']
             ).count()
 
+    app_env = getattr(settings, 'APP_ENV', 'local').strip().lower()
+    is_staging = getattr(settings, 'IS_STAGING', False) or app_env == 'staging'
+
     return {
         'ENABLE_GOOGLE_OAUTH': getattr(settings, 'ENABLE_GOOGLE_OAUTH', False),
         'ENABLE_DEMO_SWITCHER': getattr(settings, 'ENABLE_DEMO_SWITCHER', False),
+        'APP_ENV': app_env,
+        'IS_STAGING': is_staging,
         'nav_active_trips': nav_active_trips,
         'nav_potential_trips_count': nav_potential_trips_count,
         'now_year': timezone.now().year,

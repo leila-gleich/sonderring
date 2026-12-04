@@ -862,6 +862,26 @@ class AuthSessionAndHeadersHardeningTests(TestCase):
         self.assertEqual(resp.headers.get('Referrer-Policy'), 'strict-origin-when-cross-origin')
         self.assertIn('Permissions-Policy', resp.headers)
 
+    @override_settings(APP_ENV='staging', IS_STAGING=True)
+    def test_staging_environment_shows_banner_and_noindex_headers(self):
+        """Staging responses must set X-Robots-Tag and render the staging banner and meta tag."""
+        resp = self.client.get(reverse('core:login'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.headers.get('X-Robots-Tag'), 'noindex, nofollow')
+        self.assertContains(resp, '<meta name="robots" content="noindex, nofollow">', html=False)
+        self.assertContains(resp, 'class="staging-banner"', html=False)
+        self.assertContains(resp, '[STAGING]')
+
+    @override_settings(APP_ENV='production', IS_STAGING=False)
+    def test_production_environment_omits_staging_banner_and_noindex(self):
+        """Production responses must not display the staging banner or set X-Robots-Tag."""
+        resp = self.client.get(reverse('core:login'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotIn('X-Robots-Tag', resp.headers)
+        self.assertNotContains(resp, 'class="staging-banner"', html=False)
+        self.assertNotContains(resp, '[STAGING]')
+
+
 
 class VaultSecurityAndLifecycleTests(TestCase):
     """Tests for Document Vault magic-byte validation, signed download URLs, and file cleanup."""

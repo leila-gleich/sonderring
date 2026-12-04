@@ -3,7 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}Sonderring — Collaborative Trip Planning{% endblock %}</title>
+    <title>{% if IS_STAGING %}[STAGING] {% endif %}{% block title %}Sonderring — Collaborative Trip Planning{% endblock %}</title>
+    {% if IS_STAGING %}<meta name="robots" content="noindex, nofollow">{% endif %}
     {% load static %}
     <link rel="icon" type="image/png" href="{% static 'images/favicon.png' %}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -12,6 +13,12 @@
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
 </head>
 <body>
+    {% if IS_STAGING %}
+    <div class="staging-banner" role="status" aria-live="polite">
+        <span class="staging-banner-pill">STAGING</span>
+        <span>Live testing environment — changes here use separate test data and do not affect production trips.</span>
+    </div>
+    {% endif %}
     <header class="navbar">
         <div class="nav-left">
             <a href="{% url 'core:dashboard' %}" class="logo">

@@ -229,4 +229,15 @@ ENABLE_DEMO_SWITCHER = os.environ.get(
     'True' if DEBUG else 'False'
 ).lower() in ('true', '1')
 
+# ==========================================
+# Deployment Environment Identification
+# ==========================================
+# Supported values: 'local', 'staging', 'production'
+APP_ENV = os.environ.get(
+    'APP_ENV',
+    'local' if DEBUG else 'production'
+).strip().lower()
+IS_STAGING = APP_ENV == 'staging'
+
+
 
