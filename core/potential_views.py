@@ -312,6 +312,21 @@ def _parse_decimal(raw_value):
     return val, None
 
 
+MAX_URL_LENGTH = 2048
+
+
+def _parse_link(raw_value):
+    """Validates optional URL input length safely; returns (str|None, error_msg|None)."""
+    if raw_value is None:
+        return None, None
+    cleaned = str(raw_value).strip()
+    if not cleaned:
+        return None, None
+    if len(cleaned) > MAX_URL_LENGTH:
+        return None, f"Link URL is too long (maximum {MAX_URL_LENGTH} characters). Please shorten or trim extra query parameters."
+    return cleaned, None
+
+
 def _poll_cookie_name(target_id) -> str:
     return f"sonderring_poll_{str(target_id).replace('-', '')}"
 
@@ -1565,8 +1580,9 @@ def add_poll_option_view(request, ptrip_id):
 
         cost_per_night, err1 = _parse_decimal(request.POST.get('cost_per_night'))
         total_cost, err2 = _parse_decimal(request.POST.get('total_cost'))
-        if err1 or err2:
-            messages.error(request, err1 or err2)
+        link, link_err = _parse_link(request.POST.get('link'))
+        if err1 or err2 or link_err:
+            messages.error(request, err1 or err2 or link_err)
             return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
 
         created_opt = PollOption.objects.create(
@@ -1579,7 +1595,7 @@ def add_poll_option_view(request, ptrip_id):
             start_date=start_date,
             end_date=end_date,
             location=request.POST.get('location', '').strip()[:255] or None,
-            link=request.POST.get('link', '').strip() or None,
+            link=link,
             cost_per_night=cost_per_night,
             total_cost=total_cost,
             currency=request.POST.get('currency', ptrip.currency or 'USD').strip()[:3] or 'USD',
@@ -1647,8 +1663,9 @@ def edit_poll_option_view(request, ptrip_id, option_id):
 
         cost_per_night, err1 = _parse_decimal(request.POST.get('cost_per_night'))
         total_cost, err2 = _parse_decimal(request.POST.get('total_cost'))
-        if err1 or err2:
-            messages.error(request, err1 or err2)
+        link, link_err = _parse_link(request.POST.get('link'))
+        if err1 or err2 or link_err:
+            messages.error(request, err1 or err2 or link_err)
             return redirect('core:potential_trip_workspace', ptrip_id=ptrip.id)
 
         option.title = title[:150]
@@ -1657,7 +1674,7 @@ def edit_poll_option_view(request, ptrip_id, option_id):
         option.start_date = start_date
         option.end_date = end_date
         option.location = request.POST.get('location', '').strip()[:255] or None
-        option.link = request.POST.get('link', '').strip() or None
+        option.link = link
         option.cost_per_night = cost_per_night
         option.total_cost = total_cost
         option.additional_notes = request.POST.get('additional_notes', '').strip() or None
@@ -2402,8 +2419,9 @@ def public_poll_suggest_option_view(request, share_token):
 
         cost_per_night, err1 = _parse_decimal(request.POST.get('cost_per_night'))
         total_cost, err2 = _parse_decimal(request.POST.get('total_cost'))
-        if err1 or err2:
-            messages.error(request, err1 or err2)
+        link, link_err = _parse_link(request.POST.get('link'))
+        if err1 or err2 or link_err:
+            messages.error(request, err1 or err2 or link_err)
             return redirect('core:public_poll', share_token=share_token)
 
         opt = PollOption.objects.create(
@@ -2416,7 +2434,7 @@ def public_poll_suggest_option_view(request, share_token):
             start_date=start_date,
             end_date=end_date,
             location=request.POST.get('location', '').strip()[:255] or None,
-            link=request.POST.get('link', '').strip() or None,
+            link=link,
             cost_per_night=cost_per_night,
             total_cost=total_cost,
             currency=ptrip.currency or 'USD',

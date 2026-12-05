@@ -1,0 +1,90 @@
+name: CI — Tests, Migrations & Build
+
+on:
+  push:
+    branches:
+      - main
+      - working-dev
+      - 'feat/**'
+  pull_request:
+    branches:
+      - main
+      - working-dev
+  workflow_call:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Django Tests & Migration Check (PostgreSQL 15)
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_DB: sonderring_test
+          POSTGRES_USER: sonderring_ci
+          POSTGRES_PASSWORD: ci_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DJANGO_DEBUG: 'True'
+      DATABASE_ENGINE: postgresql
+      POSTGRES_DB: sonderring_test
+      POSTGRES_USER: sonderring_ci
+      POSTGRES_PASSWORD: ci_test_password
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: '5432'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Verify no ungenerated Django migrations
+        run: python manage.py makemigrations --check --dry-run
+
+      - name: Run migrations against PostgreSQL 15
+        run: python manage.py migrate --noinput
+
+      - name: Run Django test suite
+        run: python manage.py test --verbosity=2
+
+      - name: Run Django deployment security checks
+        env:
+          DJANGO_DEBUG: 'False'
+          DJANGO_SECRET_KEY: 'ci-only-dummy-secret-key-with-sufficient-entropy-for-deploy-check-1234567890'
+          DJANGO_ALLOWED_HOSTS: 'sonderring.example.com'
+          DJANGO_CSRF_TRUSTED_ORIGINS: 'https://sonderring.example.com'
+          APP_ENV: 'production'
+        run: python manage.py check --deploy --fail-level WARNING
+
+  docker-build:
+    name: Validate Docker Build & collectstatic
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build production Docker image
+        run: docker build --tag sonderring:ci-${{ github.sha }} .

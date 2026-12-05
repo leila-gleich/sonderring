@@ -10,6 +10,7 @@ This area is to quickly add short tasks
 * for the chronological itinerary, only include confirmed
 * Add to do module
 * Clean up user list (remove redundant names / attribute leila as superuser)
+* Add a note in trip creation guiding users without a known place or dates to create a Potential Trip instead
 
 ---
 
@@ -38,6 +39,7 @@ Urgency levels: **`Low`** | **`Medium`** | **`High`**
 | **TASK-009** | Dimension Grid Styling & Full-Width View | UI / Dimension Grid | Medium | `To Do` | `PAGE_OUTLINE.md`, `livingUserStoriesAndAcceptanceCriteria.md` | 2026-11-06 |
 | **TASK-010** | Clean Up User List & Deduplicate User Profiles | Auth / User Management | Medium | `To Do` | `DATA_MODEL.md`, `PAGE_OUTLINE.md`, `core/models.py`, `livingUserStoriesAndAcceptanceCriteria.md` | 2026-11-15 |
 | **TASK-011** | Audit & Correct Transit Mode and Dimension Classification Heuristics | Data / Seed Ingestion | High | `Complete` | `import_seed_trips.py`, `seed-trips/*.md`, `seed_data.json`, `TASKS.md` | 2026-11-15 |
+| **TASK-012** | Guide Undecided Trip Creators to Potential Trips | UI / Trip Creation | Medium | `To Do` | `PAGE_OUTLINE.md`, `livingUserStoriesAndAcceptanceCriteria.md`, `templates/base.html` | 2026-12-04 |
 
 ---
 
@@ -257,3 +259,24 @@ Urgency levels: **`Low`** | **`Medium`** | **`High`**
   3. Corrected misclassified Move legs across `21-10-JT.md`, `22-01-JT.md`, `21-07-Flame.md`, `21-12-NYE.md`, `26-09-Malticilia.md`, and `Pre-TG-Trip.md`.
   4. Corrected misclassified Taste and Play items across `21-10-JT.md`, `22-01-JT.md`, `21-07-Flame.md`, `21-12-NYE.md`, `26-10-Halloween-Staycation.md`, and `26-10-Iceland.md`.
   5. Re-seeded and synchronized `core/fixtures/seed_data.json`. Verified all 100 tests pass cleanly.
+
+---
+
+### TASK-012: Guide Undecided Trip Creators to Potential Trips
+* **ID**: `TASK-012`
+* **Area / Dimension**: `UI / Trip Creation`
+* **Status**: `To Do`
+* **Urgency**: `Medium`
+* **Date Added**: 2026-12-04
+* **Documents to Update Upon Completion**:
+  - [`docs/PAGE_OUTLINE.md`](PAGE_OUTLINE.md) (Update Create TripSpace modal guidance and link to Potential Trips)
+  - [`docs/livingUserStoriesAndAcceptanceCriteria.md`](livingUserStoriesAndAcceptanceCriteria.md) (Add acceptance criteria for guiding undecided trip creators to Potential Trips)
+  - `templates/base.html` (Add helper note and link/action inside `#createTripModal`)
+* **Context**:
+  When creating a TripSpace (`#createTripModal` in `templates/base.html`), `Destination Location` is required and users select dates/time granularity. Users who have not yet decided on a place or dates should use the Potential Trips workflow instead, where place and dates are optional and can be brainstormed or polled before converting into a TripSpace.
+* **Objective**:
+  Add a clear note in the trip creation flow informing users that if they do not know the place or dates yet, they should create a **Potential Trip** instead (with a direct link/action to start one).
+* **Scope & Implementation Notes**:
+  1. **Helper Note in Create Trip Modal**: Display a brief, visible callout or helper note in `#createTripModal` explaining that trips without a decided location or dates should be created as a Potential Trip.
+  2. **Direct Navigation / Switch**: Include a direct link or button to the Potential Trips creation flow (`core:potential_trips_list` / `core:create_potential_trip`) so users can switch seamlessly without losing momentum.
+

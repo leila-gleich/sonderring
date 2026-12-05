@@ -105,6 +105,9 @@ def authenticate_or_link_google_user(claims, current_user=None):
 
     # Case 1: Linking an existing logged-in session to Google
     if current_user:
+        conflict = OAuthIdentity.objects.filter(provider='google', uid=sub).exclude(user=current_user).first()
+        if conflict:
+            raise ValueError("This Google account is already linked to another Sonderring profile.")
         identity, created = OAuthIdentity.objects.get_or_create(
             user=current_user,
             provider='google',
@@ -130,18 +133,20 @@ def authenticate_or_link_google_user(claims, current_user=None):
     # Case 3: Matching by verified email to an existing UserProfile
     user = UserProfile.objects.filter(email__iexact=email).first()
     if user:
-        OAuthIdentity.objects.create(
+        _, created = OAuthIdentity.objects.update_or_create(
             user=user,
             provider='google',
-            uid=sub,
-            email=email,
-            extra_data=claims
+            defaults={
+                'uid': sub,
+                'email': email,
+                'extra_data': claims,
+            },
         )
         user.last_login = timezone.now()
         if picture and not user.profile_image_url:
             user.profile_image_url = picture
         user.save(update_fields=['last_login', 'profile_image_url'])
-        return user, 'linked_and_logged_in'
+        return user, ('linked_and_logged_in' if created else 'logged_in')
 
     # Case 4: Creating a brand new UserProfile
     base_handle = email.split('@')[0].lower()

@@ -435,7 +435,7 @@ class Stay(models.Model):
     has_check_out_time = models.BooleanField(default=False)
     total_price = models.DecimalField(max_digits=10, decimal_places=2, blank=True, null=True)
     currency = models.CharField(max_length=3, default='USD')
-    booking_link = models.URLField(blank=True, null=True)
+    booking_link = models.URLField(max_length=2048, blank=True, null=True)
     _encrypted_confirmation_code = models.TextField(db_column='encrypted_confirmation_code', blank=True, null=True)
     notes = EncryptedTextField(
         blank=True,
@@ -593,7 +593,7 @@ class Move(models.Model):
     )
     price = models.DecimalField(max_digits=10, decimal_places=2, blank=True, null=True)
     currency = models.CharField(max_length=3, default='USD')
-    booking_link = models.URLField(blank=True, null=True)
+    booking_link = models.URLField(max_length=2048, blank=True, null=True)
     _encrypted_confirmation_code = models.TextField(db_column='encrypted_confirmation_code', blank=True, null=True)
     created_by = models.ForeignKey(UserProfile, on_delete=models.SET_NULL, null=True, blank=True, related_name='created_moves')
     updated_by = models.ForeignKey(UserProfile, on_delete=models.SET_NULL, null=True, blank=True, related_name='updated_moves')
@@ -769,9 +769,9 @@ class Taste(models.Model):
         help_text="Price range tier ($ to $$$$)"
     )
     currency = models.CharField(max_length=3, default='USD')
-    link = models.URLField(blank=True, null=True)
-    menu_link = models.URLField(blank=True, null=True, help_text="Link to menu")
-    general_link = models.URLField(blank=True, null=True, help_text="General website or resource link")
+    link = models.URLField(max_length=2048, blank=True, null=True)
+    menu_link = models.URLField(max_length=2048, blank=True, null=True, help_text="Link to menu")
+    general_link = models.URLField(max_length=2048, blank=True, null=True, help_text="General website or resource link")
     _encrypted_confirmation_code = models.TextField(db_column='encrypted_confirmation_code', blank=True, null=True)
     notes = EncryptedTextField(
         blank=True,
@@ -929,7 +929,7 @@ class Play(models.Model):
     has_end_time = models.BooleanField(default=False)
     price = models.DecimalField(max_digits=10, decimal_places=2, blank=True, null=True)
     currency = models.CharField(max_length=3, default='USD')
-    link = models.URLField(blank=True, null=True)
+    link = models.URLField(max_length=2048, blank=True, null=True)
     _encrypted_confirmation_code = models.TextField(db_column='encrypted_confirmation_code', blank=True, null=True)
     notes = EncryptedTextField(
         blank=True,
@@ -1586,7 +1586,7 @@ class PollOption(models.Model):
     start_date = models.DateField(blank=True, null=True)
     end_date = models.DateField(blank=True, null=True)
     location = models.CharField(max_length=255, blank=True, null=True)
-    link = models.URLField(blank=True, null=True)
+    link = models.URLField(max_length=2048, blank=True, null=True)
     cost_per_night = models.DecimalField(max_digits=10, decimal_places=2, blank=True, null=True)
     total_cost = models.DecimalField(max_digits=10, decimal_places=2, blank=True, null=True)
     currency = models.CharField(max_length=3, default='USD')

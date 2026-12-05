@@ -21,7 +21,8 @@ The repository includes a comprehensive, programming language–agnostic documen
 | **Living User Stories & AC** | Active user stories and testable acceptance criteria synchronized with specifications. | [`docs/livingUserStoriesAndAcceptanceCriteria.md`](docs/livingUserStoriesAndAcceptanceCriteria.md) |
 | **Item Attributes Reference** | Field and form input guidelines across all four dimensions. | [`docs/tripItemAttributesReference.md`](docs/tripItemAttributesReference.md) |
 | **Tasks & Engineering Backlog** | Active sprint tasks, urgency rankings, and status register. | [`docs/TASKS.md`](docs/TASKS.md) |
-| **Version Control & Changelog** | Git workflow, Conventional Commits, migration history (0001–0021), and SemVer changelog. | [`docs/version-control.md`](docs/version-control.md) |
+| **Version Control & Changelog** | Git workflow, Conventional Commits, migration history, and SemVer changelog. | [`docs/version-control.md`](docs/version-control.md) |
+| **Deployment & Staging Process** | Local vs. Staging vs. Production environments, CI/CD pipelines, safe migrations, and release confirmation flow. | [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) |
 
 ---
 
