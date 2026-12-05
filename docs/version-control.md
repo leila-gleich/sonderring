@@ -88,8 +88,9 @@ flowchart LR
 
 ### 2.2 Branch Protection Rules for `main`
 1. **No Direct Force Pushes**: `git push --force` to `main` is strictly prohibited.
-2. **Migration Consistency**: Every pull request modifying `core/models.py` must include the generated Django migration file (`core/migrations/00XX_*.py`) and pass `python manage.py makemigrations --check --dry-run`.
-3. **Living Docs Synchronization**: Any PR that alters a database table, role permission, or user workflow must update the corresponding specification in [`docs/`](README.md) in the same pull request.
+2. **Staging-First Promotion**: All changes land on `working-dev` first, pass GitHub Actions CI (PostgreSQL 15 tests, migrations, Docker build) and Staging verification, and promote to `main` only via an approved `working-dev` → `main` Pull Request (see [`docs/DEPLOYMENT.md`](DEPLOYMENT.md)).
+3. **Migration Consistency**: Every pull request modifying `core/models.py` must include the generated Django migration file (`core/migrations/00XX_*.py`) and pass `python manage.py makemigrations --check --dry-run`.
+4. **Living Docs Synchronization**: Any PR that alters a database table, role permission, or user workflow must update the corresponding specification in [`docs/`](README.md) in the same pull request.
 
 ---
 

@@ -41,4 +41,11 @@ class SecurityHeadersMiddleware:
         if 'X-Content-Type-Options' not in response:
             response['X-Content-Type-Options'] = 'nosniff'
 
+        is_staging = (
+            getattr(settings, 'IS_STAGING', False)
+            or getattr(settings, 'APP_ENV', '').strip().lower() == 'staging'
+        )
+        if is_staging and 'X-Robots-Tag' not in response:
+            response['X-Robots-Tag'] = 'noindex, nofollow'
+
         return response
