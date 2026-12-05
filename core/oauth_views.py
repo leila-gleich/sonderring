@@ -1,3 +1,4 @@
+import hashlib
 from django.shortcuts import render, redirect
 from django.http import HttpResponseBadRequest, HttpResponseNotFound
 from django.contrib import messages
@@ -61,8 +62,9 @@ def google_dev_callback_view(request):
         messages.error(request, "Email is required.")
         return redirect('oauth:google_login')
 
+    sim_uid = hashlib.sha256(email.encode('utf-8')).hexdigest()[:24]
     claims = {
-        'sub': f"sim-google-{abs(hash(email))}",
+        'sub': f"sim-google-{sim_uid}",
         'email': email,
         'email_verified': True,
         'name': name,
