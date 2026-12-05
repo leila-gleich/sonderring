@@ -3985,16 +3985,84 @@ class PotentialTripModuleTests(TestCase):
         self.assertEqual(ptrip.options.filter(poll__isnull=True, section__in=['DATE', 'PLACE']).count(), 0)
         self.assertTrue(PollOption.objects.filter(id=stay1.id).exists())
 
+    def test_long_url_on_poll_option_and_conversion(self):
+        """Long booking URLs (>200 chars, e.g. Airbnb listings) save, edit, and convert cleanly."""
+        from core.models import PotentialTrip, PollOption, Stay
 
+        ptrip = PotentialTrip.objects.create(
+            title='Cabin Weekend 26/27',
+            location='Big Bear',
+            created_by=self.organizer,
+        )
+        long_airbnb_url = (
+            'https://www.airbnb.com/rooms/1234567890123456789?'
+            'adults=8&check_in=2027-01-15&check_out=2027-01-18&'
+            'source_impression_id=p3_1764900000_P3AbCdEfGhIjKlMnOpQrStUvWxYz&'
+            'federated_search_id=12345678-1234-1234-1234-1234567890ab&'
+            'previous_page_section_name=1000&guests=8&location=Lake+Arrowhead+CA&'
+            'extra_query=' + ('x' * 220)
+        )
+        self.assertGreater(len(long_airbnb_url), 400)
 
+        # 1. Add Stay option with >200-char URL (previously raised DataError: varchar(200))
+        add_resp = self.org_client.post(
+            reverse('core:add_poll_option', args=[ptrip.id]),
+            {
+                'section': 'STAY',
+                'title': 'Lake View Cabin with Hot Tub',
+                'location': 'Lake Arrowhead',
+                'link': long_airbnb_url,
+                'total_cost': '1200.00',
+            },
+            follow=True,
+        )
+        self.assertEqual(add_resp.status_code, 200)
+        opt = PollOption.objects.get(potential_trip=ptrip, title='Lake View Cabin with Hot Tub')
+        self.assertEqual(opt.link, long_airbnb_url)
 
+        # 2. Edit Stay option with another >200-char URL
+        updated_url = long_airbnb_url + '&updated=true'
+        edit_resp = self.org_client.post(
+            reverse('core:edit_poll_option', args=[ptrip.id, opt.id]),
+            {
+                'title': 'Lake View Cabin with Hot Tub',
+                'location': 'Lake Arrowhead',
+                'link': updated_url,
+                'total_cost': '1250.00',
+            },
+            follow=True,
+        )
+        self.assertEqual(edit_resp.status_code, 200)
+        opt.refresh_from_db()
+        self.assertEqual(opt.link, updated_url)
 
+        # 3. Over-limit URL (>2048 chars) returns a graceful error instead of 500 DataError
+        too_long_url = 'https://www.airbnb.com/rooms/999?' + ('a' * 2050)
+        err_resp = self.org_client.post(
+            reverse('core:add_poll_option', args=[ptrip.id]),
+            {
+                'section': 'STAY',
+                'title': 'Way Too Long URL Stay',
+                'link': too_long_url,
+            },
+            follow=True,
+        )
+        self.assertEqual(err_resp.status_code, 200)
+        self.assertContains(err_resp, 'Link URL is too long')
+        self.assertFalse(PollOption.objects.filter(potential_trip=ptrip, title='Way Too Long URL Stay').exists())
 
-
-
-
-
-
-
-
-
+        # 4. Converting PotentialTrip into TripSpace carries over the full >200-char URL to Stay.booking_link
+        conv_resp = self.org_client.post(
+            reverse('core:convert_potential_trip', args=[ptrip.id]),
+            {
+                'title': 'Cabin Weekend 26/27',
+                'location': 'Lake Arrowhead',
+                f'option_import_{opt.id}': 'IDEA',
+            },
+            follow=True,
+        )
+        self.assertEqual(conv_resp.status_code, 200)
+        ptrip.refresh_from_db()
+        self.assertIsNotNone(ptrip.converted_trip)
+        stay = Stay.objects.get(trip=ptrip.converted_trip, title='Lake View Cabin with Hot Tub')
+        self.assertEqual(stay.booking_link, updated_url)

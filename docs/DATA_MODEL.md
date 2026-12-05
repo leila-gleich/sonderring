@@ -87,7 +87,7 @@ Transit, flights, rail, ferries, and vehicle rentals.
 | `departure_time` | TIME | ✔️ | Optional | None | Scheduled time of departure. |
 | `carrier` / `company`| VARCHAR(100)| ✔️ | Text (e.g., *Delta*) | None | Operating company. |
 | `cost` | DECIMAL(10,2)| ✔️ | Positive number | None | Price in local/base currency. |
-| `booking_link` | VARCHAR(500)| ✔️ | URL | None | Link to ticket or check-in. |
+| `booking_link` | VARCHAR(2048)| ✔️ | URL | None | Link to ticket or check-in. |
 | `_encrypted_confirmation_code` | TEXT | ✔️ | Base64 AEAD Ciphertext | **AES-256-GCM** | Airline PNR or rental code. |
 | `notes` | TEXT | ✔️ | Freeform text | None | General transit notes. |
 
@@ -107,7 +107,7 @@ Lodging, hotels, homes, apartments, rooms, and campsites.
 | `has_check_in_time` | BOOLEAN | ❌ | Default: `FALSE` | None | Whether specific time is set. |
 | `has_check_out_time`| BOOLEAN | ❌ | Default: `FALSE` | None | Whether specific time is set. |
 | `total_price` | DECIMAL(10,2)| ✔️ | Positive number | None | Total reservation cost. |
-| `booking_link` | VARCHAR(500)| ✔️ | URL | None | Link to booking site/portal. |
+| `booking_link` | VARCHAR(2048)| ✔️ | URL | None | Link to booking site/portal. |
 | `_encrypted_confirmation_code` | TEXT | ✔️ | Base64 AEAD Ciphertext | **AES-256-GCM** | Hotel confirmation code. |
 | `encrypted_notes` | TEXT | ✔️ | Base64 AEAD Ciphertext | **AES-256-GCM** | Lockbox, keypad door PINs. |
 | `description` | TEXT | ✔️ | Plaintext notes | None | Non-sensitive house rules. |
@@ -126,7 +126,7 @@ Restaurants, dining spots, cafés, bars, wineries, and food markets.
 | `price_tier` | VARCHAR(10) | ✔️ | `'$'`, `'$$'`, `'$$$'`, `'$$$$'` | None | Relative price rating. |
 | `date` | DATE | ✔️ | Mandatory if `CONFIRMED` | None | Reservation date. |
 | `time` | TIME | ✔️ | Optional | None | Reservation time. |
-| `booking_link` | VARCHAR(500)| ✔️ | URL | None | Link to menu or OpenTable/Resy. |
+| `booking_link` | VARCHAR(2048)| ✔️ | URL | None | Link to menu or OpenTable/Resy. |
 | `_encrypted_confirmation_code` | TEXT | ✔️ | Base64 AEAD Ciphertext | **AES-256-GCM** | Reservation reference. |
 | `description` | TEXT | ✔️ | Plaintext notes | None | Menu tips and dress code. |
 
@@ -145,7 +145,7 @@ Activities, tours, sightseeing, hikes, performances, and cultural visits.
 | `tour_length` | VARCHAR(50) | ✔️ | Optional duration | None | Supported for Tour items. |
 | `date` | DATE | ✔️ | Mandatory if `CONFIRMED` | None | Scheduled activity date. |
 | `time` | TIME | ✔️ | Optional | None | Scheduled start time. |
-| `booking_link` | VARCHAR(500)| ✔️ | URL | None | Guide link or ticket portal. |
+| `booking_link` | VARCHAR(2048)| ✔️ | URL | None | Guide link or ticket portal. |
 | `_encrypted_confirmation_code` | TEXT | ✔️ | Base64 AEAD Ciphertext | **AES-256-GCM** | Ticket or voucher code. |
 | `description` | TEXT | ✔️ | Plaintext notes | None | Gear needed, trail notes. |
 
