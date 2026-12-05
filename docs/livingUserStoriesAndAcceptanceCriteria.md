@@ -391,6 +391,20 @@
 
 ---
 
+## Epic 13: Site-Wide Beta Labeling & In-App Feedback
+
+### US-BETA-01: Navy Blue Site-Wide Beta Button & Feedback Modal
+**As a** signed-in traveler or guest visiting any Sonderring page during early beta,  
+**I want to** see a clear navy blue `BETA` button in the navigation bar that opens an in-place modal explaining the beta status with a quick feedback form,  
+**So that** I know the site is actively evolving and can report bugs or share ideas directly from the page I am on without losing my place.
+
+#### Acceptance Criteria
+- **AC-BETA-01.1**: Controlled by `IS_BETA` (default `True` in [config/settings.py](../config/settings.py)), a navy blue `BETA` pill button renders beside the `Sonderring` brand mark in the sticky navbar of [templates/base.html](../templates/base.html) across all authenticated, auth, and public pages (with a matching `Send Beta Feedback` footer trigger). Setting `IS_BETA=False` hides the button, footer trigger, and modal globally.
+- **AC-BETA-01.2**: Clicking `BETA` opens `#betaFeedbackModal` displaying the beta notice (*"Sonderring is in early beta with friends—features and layouts are actively evolving. All of your data is secure, but there may be some errors. If you have any feedback, I would love to know!"*) and an inline form with category selection (`Bug`, `Idea`, `General`), required message textarea, optional name field for logged-out guests (no `email` input on public views), and automatic capture of the current `page_url`.
+- **AC-BETA-01.3**: Submitting `POST /beta/feedback/` validates non-empty messages (≤ 4,000 chars), enforces IP rate limiting, persists a `BetaFeedback` record (viewable in Django Admin) first, and sends a non-blocking email notification to `BETA_FEEDBACK_RECIPIENT_EMAIL` (default `sonderringllc@gmail.com`) with `reply_to` set to the authenticated user's email when signed in. If email delivery fails, the record remains saved with `email_sent=False` and `email_error` logged, while the user still sees a clean confirmation.
+
+---
+
 ## 📊 Traceability Matrix
 
 | Epic / Story ID | Dimension | Scope | Reference Document Section | Primary Template / Code Location |
@@ -415,3 +429,4 @@
 | **US-PT-01** | Global | Potential Trips | `livingUserStoriesAndAcceptanceCriteria.md` Epic 12 | `core/models.py`, `core/potential_views.py`, `templates/potential_trip_workspace.html` |
 | **US-PT-02** | Global | Public Poll | `livingUserStoriesAndAcceptanceCriteria.md` Epic 12 | `core/potential_views.py`, `templates/public_potential_trip.html` |
 | **US-PT-03** | Global | Conversion | `livingUserStoriesAndAcceptanceCriteria.md` Epic 12 | `core/potential_views.py`, `templates/potential_trip_workspace.html` |
+| **US-BETA-01** | Global | Beta Feedback | `livingUserStoriesAndAcceptanceCriteria.md` Epic 13 | `core/models.py`, `core/views.py`, `templates/base.html`, `static/css/desert.css` |

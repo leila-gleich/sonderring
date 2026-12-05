@@ -239,5 +239,35 @@ APP_ENV = os.environ.get(
 ).strip().lower()
 IS_STAGING = APP_ENV == 'staging'
 
+# ==========================================
+# Beta Badge, Feedback & Outbound Email
+# ==========================================
+IS_BETA = os.environ.get('IS_BETA', 'True').lower() in ('true', '1')
+BETA_FEEDBACK_RECIPIENT_EMAIL = os.environ.get(
+    'BETA_FEEDBACK_RECIPIENT_EMAIL',
+    'sonderringllc@gmail.com'
+).strip()
+BETA_FEEDBACK_RATE_LIMIT_PER_HOUR = int(
+    os.environ.get('BETA_FEEDBACK_RATE_LIMIT_PER_HOUR', '10')
+)
+
+EMAIL_HOST = os.environ.get('EMAIL_HOST', '').strip()
+EMAIL_PORT = int(os.environ.get('EMAIL_PORT', '587'))
+EMAIL_USE_TLS = os.environ.get('EMAIL_USE_TLS', 'True').lower() in ('true', '1')
+EMAIL_USE_SSL = os.environ.get('EMAIL_USE_SSL', 'False').lower() in ('true', '1')
+EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '').strip()
+EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
+EMAIL_TIMEOUT = int(os.environ.get('EMAIL_TIMEOUT', '10'))
+DEFAULT_FROM_EMAIL = os.environ.get(
+    'DEFAULT_FROM_EMAIL',
+    EMAIL_HOST_USER or BETA_FEEDBACK_RECIPIENT_EMAIL
+)
+EMAIL_BACKEND = os.environ.get(
+    'EMAIL_BACKEND',
+    'django.core.mail.backends.smtp.EmailBackend'
+    if EMAIL_HOST
+    else 'django.core.mail.backends.console.EmailBackend'
+)
+
 
 

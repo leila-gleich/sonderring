@@ -1,6 +1,7 @@
 import os
 import uuid
 import json
+import logging
 import datetime
 from functools import wraps
 from django.shortcuts import render, get_object_or_404, redirect
@@ -10,6 +11,7 @@ from django.contrib import messages
 from django.contrib.auth.password_validation import validate_password
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
+from django.core.mail import EmailMessage
 from django.core.signing import TimestampSigner, BadSignature, SignatureExpired
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime, parse_date, parse_time
@@ -20,7 +22,9 @@ from django.db.models import Q
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
-from .models import Trip, Stay, Move, Taste, Play, UserProfile, TripMember, Attachment, OAuthIdentity, SecurityAuditLog, PotentialTrip, order_current_and_upcoming_trips
+from .models import Trip, Stay, Move, Taste, Play, UserProfile, TripMember, Attachment, OAuthIdentity, SecurityAuditLog, PotentialTrip, BetaFeedback, order_current_and_upcoming_trips
+
+logger = logging.getLogger(__name__)
 
 
 def get_client_ip(request):
@@ -2393,3 +2397,121 @@ def reveal_confirmation_code_view(request, item_type, item_id):
         'item_id': str(item.id),
         'code': code
     })
+
+
+@require_POST
+def submit_beta_feedback_view(request):
+    """
+    Accepts beta feedback from the global Beta modal (signed-in users or guests).
+    Persists to BetaFeedback first so feedback is never lost, then sends an email
+    notification to settings.BETA_FEEDBACK_RECIPIENT_EMAIL (default: sonderringllc@gmail.com).
+    Supports both AJAX JSON requests and standard form POST redirects.
+    """
+    is_ajax = (
+        request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+        or 'application/json' in request.headers.get('Accept', '')
+    )
+
+    client_ip = get_client_ip(request)
+    rate_key = f"ratelimit:beta_feedback:{client_ip}"
+    max_per_hour = getattr(settings, 'BETA_FEEDBACK_RATE_LIMIT_PER_HOUR', 10)
+    if is_rate_limited(rate_key, max_per_hour):
+        err_msg = "You've sent several feedback messages recently. Please wait a bit before sending another."
+        if is_ajax:
+            return JsonResponse({'success': False, 'error': err_msg}, status=429)
+        messages.error(request, err_msg)
+        return redirect(get_safe_redirect_url(request, request.META.get('HTTP_REFERER')))
+
+    raw_category = (request.POST.get('category') or 'GENERAL').strip().upper()
+    valid_categories = {choice[0] for choice in BetaFeedback.CATEGORY_CHOICES}
+    category = raw_category if raw_category in valid_categories else 'GENERAL'
+
+    message_text = (request.POST.get('message') or '').strip()
+    if not message_text:
+        err_msg = "Please enter your feedback before sending."
+        if is_ajax:
+            return JsonResponse({'success': False, 'error': err_msg}, status=400)
+        messages.error(request, err_msg)
+        return redirect(get_safe_redirect_url(request, request.META.get('HTTP_REFERER')))
+
+    if len(message_text) > 4000:
+        err_msg = "Feedback message is too long (maximum 4,000 characters)."
+        if is_ajax:
+            return JsonResponse({'success': False, 'error': err_msg}, status=400)
+        messages.error(request, err_msg)
+        return redirect(get_safe_redirect_url(request, request.META.get('HTTP_REFERER')))
+
+    current_user = get_current_user(request)
+    guest_name = (request.POST.get('sender_name') or '').strip()[:120]
+    sender_name = current_user.full_name if current_user else guest_name
+
+    page_url = (
+        (request.POST.get('page_url') or '').strip()
+        or (request.META.get('HTTP_REFERER') or '').strip()
+    )[:500]
+    app_env = getattr(settings, 'APP_ENV', 'local')
+    user_agent = (request.META.get('HTTP_USER_AGENT') or '')[:500]
+
+    increment_rate_limit(rate_key, 3600)
+
+    feedback = BetaFeedback.objects.create(
+        category=category,
+        message=message_text,
+        user=current_user,
+        sender_name=sender_name,
+        page_url=page_url,
+        app_env=app_env,
+        user_agent=user_agent,
+    )
+
+    recipient = getattr(settings, 'BETA_FEEDBACK_RECIPIENT_EMAIL', 'sonderringllc@gmail.com')
+    if recipient:
+        env_tag = f" - {app_env.upper()}" if app_env and app_env != 'production' else ''
+        snippet = ' '.join(message_text.splitlines()).strip()[:60]
+        subject = f"[Sonderring Beta{env_tag}] {feedback.get_category_display()}: {snippet}"
+
+        if current_user:
+            sender_line = f"{current_user.full_name} (@{current_user.handle}) <{current_user.email}>"
+        elif sender_name:
+            sender_line = f"{sender_name} (Guest)"
+        else:
+            sender_line = "Anonymous Guest"
+
+        body_lines = [
+            f"Category: {feedback.get_category_display()}",
+            f"From: {sender_line}",
+            f"Page: {page_url or '(not provided)'}",
+            f"Environment: {app_env}",
+            f"Submitted at: {timezone.localtime(feedback.created_at).strftime('%Y-%m-%d %H:%M:%S %Z')}",
+            "",
+            "Feedback:",
+            message_text,
+        ]
+        reply_to = [current_user.email] if (current_user and current_user.email) else None
+        try:
+            email_msg = EmailMessage(
+                subject=subject,
+                body="\n".join(body_lines),
+                from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', recipient),
+                to=[recipient],
+                reply_to=reply_to,
+            )
+            email_msg.send(fail_silently=False)
+            feedback.email_sent = True
+            feedback.save(update_fields=['email_sent'])
+        except Exception as exc:
+            logger.warning("BetaFeedback %s saved, but email notification failed: %s", feedback.id, exc)
+            feedback.email_error = str(exc)[:1000]
+            feedback.save(update_fields=['email_error'])
+
+    success_msg = "Thanks for sharing your feedback! It has been received."
+    if is_ajax:
+        return JsonResponse({
+            'success': True,
+            'feedback_id': str(feedback.id),
+            'message': success_msg,
+        })
+
+    messages.success(request, success_msg)
+    return redirect(get_safe_redirect_url(request, request.META.get('HTTP_REFERER')))
+

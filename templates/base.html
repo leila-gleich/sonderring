@@ -24,6 +24,16 @@
     <header class="navbar">
         <div class="nav-left">
             <a href="{% url 'core:dashboard' %}" class="logo">Sonderring</a>
+            {% if IS_BETA %}
+            <button type="button"
+                    class="beta-pill-btn"
+                    onclick="openBetaFeedbackModal()"
+                    aria-haspopup="dialog"
+                    aria-controls="betaFeedbackModal"
+                    title="Sonderring is in Beta — share feedback">
+                Beta
+            </button>
+            {% endif %}
         </div>
         <nav class="nav-links" aria-label="Primary">
             {% if current_user %}
@@ -160,7 +170,10 @@
 
     <footer class="footer">
         <div class="footer-content">
-            <p>Sonderring · Collaborative trip planning for Move, Stay, Taste, and Play.</p>
+            <p>
+                Sonderring{% if IS_BETA %} Beta{% endif %} · Collaborative trip planning for Move, Stay, Taste, and Play.{% if IS_BETA %}
+                <button type="button" class="beta-footer-btn" onclick="openBetaFeedbackModal()">Send Beta Feedback</button>{% endif %}
+            </p>
         </div>
     </footer>
 
@@ -383,6 +396,100 @@
                     <button type="submit" class="btn btn-primary btn-modern">Create Potential Trip</button>
                 </div>
             </form>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if IS_BETA %}
+    <!-- ==========================================
+         GLOBAL BETA INFO & FEEDBACK MODAL
+         ========================================== -->
+    <div id="betaFeedbackModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="betaFeedbackModalTitle">
+        <div class="modal-card beta-modal-card">
+            <div class="modal-header">
+                <div>
+                    <div class="beta-modal-title-row">
+                        <span class="beta-modal-badge">Beta</span>
+                        <h3 id="betaFeedbackModalTitle" class="modal-title" style="margin: 0;">Share Beta Feedback</h3>
+                    </div>
+                </div>
+                <button type="button" class="modal-close" onclick="closeModal('betaFeedbackModal')" aria-label="Close">
+                    <svg class="ui-icon" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <div class="beta-modal-intro">
+                Sonderring is in early beta with friends—features and layouts are actively evolving. All of your data is secure, but there may be some errors. If you have any feedback, I would love to know!
+            </div>
+
+            <form id="betaFeedbackForm"
+                  method="POST"
+                  action="{% url 'core:submit_beta_feedback' %}"
+                  class="modal-form"
+                  onsubmit="return submitBetaFeedbackForm(event)">
+                {% csrf_token %}
+                <input type="hidden" id="betaFeedbackPageUrl" name="page_url" value="">
+
+                <div id="betaFeedbackError" class="beta-feedback-error" style="display: none;" role="alert"></div>
+
+                <div class="form-group">
+                    <label class="form-label">What kind of feedback?</label>
+                    <div class="beta-category-group" role="radiogroup" aria-label="Feedback category">
+                        <label class="beta-category-option">
+                            <input type="radio" name="category" value="BUG" checked>
+                            <span class="beta-category-pill">Bug</span>
+                        </label>
+                        <label class="beta-category-option">
+                            <input type="radio" name="category" value="IDEA">
+                            <span class="beta-category-pill">Idea</span>
+                        </label>
+                        <label class="beta-category-option">
+                            <input type="radio" name="category" value="GENERAL">
+                            <span class="beta-category-pill">General</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="betaFeedbackMessage" class="form-label">Your Feedback <span class="required">*</span></label>
+                    <textarea id="betaFeedbackMessage"
+                              name="message"
+                              class="form-control"
+                              rows="4"
+                              maxlength="4000"
+                              placeholder="Tell me what happened, what felt confusing, or an idea you'd love to see..."
+                              required></textarea>
+                </div>
+
+                {% if not current_user %}
+                <div class="form-group">
+                    <label for="betaFeedbackSenderName" class="form-label">Your Name <span class="cp-optional-tag">(optional)</span></label>
+                    <input type="text"
+                           id="betaFeedbackSenderName"
+                           name="sender_name"
+                           class="form-control"
+                           maxlength="120"
+                           placeholder="So I know who sent this">
+                </div>
+                {% endif %}
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('betaFeedbackModal')">Cancel</button>
+                    <button type="submit" id="betaFeedbackSubmitBtn" class="btn-beta-navy">Send Feedback</button>
+                </div>
+            </form>
+
+            <div id="betaFeedbackSuccess" class="beta-feedback-success" style="display: none;">
+                <div class="beta-success-icon" aria-hidden="true">
+                    <svg class="ui-icon ui-icon-lg" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                </div>
+                <h4>Thank you!</h4>
+                <p>Your feedback has been sent. Really appreciate you helping shape Sonderring!</p>
+                <div class="beta-success-actions">
+                    <button type="button" class="btn btn-secondary" onclick="resetBetaFeedbackForm()">Send Another</button>
+                    <button type="button" class="btn-beta-navy" onclick="closeModal('betaFeedbackModal')">Done</button>
+                </div>
+            </div>
         </div>
     </div>
     {% endif %}
@@ -1395,6 +1502,110 @@
                 }
             }
             return true;
+        }
+
+        function resetBetaFeedbackForm() {
+            const form = document.getElementById('betaFeedbackForm');
+            const successEl = document.getElementById('betaFeedbackSuccess');
+            const errorEl = document.getElementById('betaFeedbackError');
+            const submitBtn = document.getElementById('betaFeedbackSubmitBtn');
+            const pageUrlInput = document.getElementById('betaFeedbackPageUrl');
+            if (form) {
+                form.reset();
+                form.style.display = 'block';
+            }
+            if (successEl) successEl.style.display = 'none';
+            if (errorEl) {
+                errorEl.textContent = '';
+                errorEl.style.display = 'none';
+            }
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Send Feedback';
+            }
+            if (pageUrlInput) {
+                pageUrlInput.value = window.location.href;
+            }
+        }
+
+        function openBetaFeedbackModal() {
+            resetBetaFeedbackForm();
+            openModal('betaFeedbackModal');
+            const msgInput = document.getElementById('betaFeedbackMessage');
+            if (msgInput) {
+                setTimeout(() => msgInput.focus(), 60);
+            }
+        }
+
+        async function submitBetaFeedbackForm(e) {
+            e.preventDefault();
+            const form = e.target;
+            const errorEl = document.getElementById('betaFeedbackError');
+            const successEl = document.getElementById('betaFeedbackSuccess');
+            const submitBtn = document.getElementById('betaFeedbackSubmitBtn');
+            const pageUrlInput = document.getElementById('betaFeedbackPageUrl');
+
+            if (pageUrlInput && !pageUrlInput.value) {
+                pageUrlInput.value = window.location.href;
+            }
+            if (errorEl) {
+                errorEl.textContent = '';
+                errorEl.style.display = 'none';
+            }
+
+            const msgInput = document.getElementById('betaFeedbackMessage');
+            if (!msgInput || !msgInput.value.trim()) {
+                if (errorEl) {
+                    errorEl.textContent = 'Please enter your feedback before sending.';
+                    errorEl.style.display = 'block';
+                }
+                if (msgInput) msgInput.focus();
+                return false;
+            }
+
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.textContent = 'Sending...';
+            }
+
+            try {
+                const resp = await fetch(form.action, {
+                    method: 'POST',
+                    body: new FormData(form),
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'Accept': 'application/json'
+                    },
+                    credentials: 'same-origin'
+                });
+                const data = await resp.json().catch(() => ({}));
+                if (resp.ok && data.success) {
+                    form.style.display = 'none';
+                    if (successEl) successEl.style.display = 'block';
+                    if (typeof showToastNotice === 'function') {
+                        showToastNotice('Feedback sent — thank you!');
+                    }
+                } else {
+                    if (errorEl) {
+                        errorEl.textContent = data.error || 'Could not send feedback right now. Please try again.';
+                        errorEl.style.display = 'block';
+                    }
+                    if (submitBtn) {
+                        submitBtn.disabled = false;
+                        submitBtn.textContent = 'Send Feedback';
+                    }
+                }
+            } catch (err) {
+                if (errorEl) {
+                    errorEl.textContent = 'Network error while sending feedback. Please try again.';
+                    errorEl.style.display = 'block';
+                }
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'Send Feedback';
+                }
+            }
+            return false;
         }
 
         document.addEventListener('DOMContentLoaded', function() {

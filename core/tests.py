@@ -4086,6 +4086,167 @@ class DesertMinimalistUIRedesignTests(TestCase):
         self.assertNotContains(resp_owned_past, '>Create a New Trip</button>')
 
 
+class BetaFeedbackTests(TestCase):
+    """Tests for site-wide navy Beta button, modal rendering, DB persistence, and email notification."""
+
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        self.user = UserProfile.objects.create(
+            handle='betatester',
+            email='betatester@sonderring.com',
+            full_name='Beta Tester',
+            is_active=True,
+        )
+        self.auth_client = Client()
+        session = self.auth_client.session
+        session['user_id'] = str(self.user.id)
+        session.save()
+        self.guest_client = Client()
+
+    def test_beta_button_and_modal_rendered_globally_when_enabled(self):
+        expected_copy = (
+            "Sonderring is in early beta with friends—features and layouts are actively evolving. "
+            "All of your data is secure, but there may be some errors. "
+            "If you have any feedback, I would love to know!"
+        )
+        # Authenticated dashboard view
+        resp_dash = self.auth_client.get(reverse('core:dashboard'))
+        self.assertEqual(resp_dash.status_code, 200)
+        self.assertContains(resp_dash, 'class="beta-pill-btn"')
+        self.assertContains(resp_dash, 'id="betaFeedbackModal"')
+        self.assertContains(resp_dash, expected_copy)
+        # Logged-in user should not see guest name input
+        self.assertNotContains(resp_dash, 'name="sender_name"')
+
+        # Logged-out login view
+        resp_login = self.guest_client.get(reverse('core:login'))
+        self.assertEqual(resp_login.status_code, 200)
+        self.assertContains(resp_login, 'class="beta-pill-btn"')
+        self.assertContains(resp_login, expected_copy)
+        self.assertContains(resp_login, 'name="sender_name"')
+
+    @override_settings(IS_BETA=False)
+    def test_beta_button_and_modal_hidden_when_is_beta_false(self):
+        resp = self.auth_client.get(reverse('core:dashboard'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotContains(resp, 'class="beta-pill-btn"')
+        self.assertNotContains(resp, 'id="betaFeedbackModal"')
+
+    def test_authenticated_ajax_feedback_saves_and_emails_recipient(self):
+        from django.core import mail
+        from core.models import BetaFeedback
+
+        resp = self.auth_client.post(
+            reverse('core:submit_beta_feedback'),
+            {
+                'category': 'BUG',
+                'message': 'Date picker clipped on mobile trip workspace.',
+                'page_url': 'https://sonderring.com/trips/123/',
+            },
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertTrue(data['success'])
+
+        fb = BetaFeedback.objects.get(id=data['feedback_id'])
+        self.assertEqual(fb.category, 'BUG')
+        self.assertEqual(fb.user, self.user)
+        self.assertEqual(fb.sender_name, 'Beta Tester')
+        self.assertEqual(fb.page_url, 'https://sonderring.com/trips/123/')
+        self.assertTrue(fb.email_sent)
+        self.assertEqual(fb.email_error, '')
+
+        self.assertEqual(len(mail.outbox), 1)
+        sent = mail.outbox[0]
+        self.assertEqual(sent.to, ['sonderringllc@gmail.com'])
+        self.assertEqual(sent.reply_to, ['betatester@sonderring.com'])
+        self.assertIn('Bug', sent.subject)
+        self.assertIn('Date picker clipped on mobile trip workspace.', sent.body)
+        self.assertIn('https://sonderring.com/trips/123/', sent.body)
+
+    def test_guest_standard_post_feedback_saves_and_emails(self):
+        from django.core import mail
+        from core.models import BetaFeedback
+
+        resp = self.guest_client.post(
+            reverse('core:submit_beta_feedback'),
+            {
+                'category': 'IDEA',
+                'message': 'Would love a packing checklist!',
+                'sender_name': 'Sam',
+                'page_url': 'https://sonderring.com/plan/abc123/',
+            },
+            HTTP_REFERER=reverse('core:login'),
+        )
+        self.assertEqual(resp.status_code, 302)
+        fb = BetaFeedback.objects.get(message='Would love a packing checklist!')
+        self.assertIsNone(fb.user)
+        self.assertEqual(fb.sender_name, 'Sam')
+        self.assertEqual(fb.category, 'IDEA')
+        self.assertTrue(fb.email_sent)
+
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ['sonderringllc@gmail.com'])
+        self.assertEqual(mail.outbox[0].reply_to, [])
+        self.assertIn('Sam (Guest)', mail.outbox[0].body)
+
+    def test_empty_message_rejected_and_invalid_category_defaults_to_general(self):
+        from core.models import BetaFeedback
+
+        resp_empty = self.auth_client.post(
+            reverse('core:submit_beta_feedback'),
+            {'category': 'BUG', 'message': '   '},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(resp_empty.status_code, 400)
+        self.assertEqual(BetaFeedback.objects.count(), 0)
+
+        resp_bad_cat = self.auth_client.post(
+            reverse('core:submit_beta_feedback'),
+            {'category': 'INVALID_CAT', 'message': 'Works smoothly!'},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(resp_bad_cat.status_code, 200)
+        fb = BetaFeedback.objects.first()
+        self.assertEqual(fb.category, 'GENERAL')
+
+    def test_feedback_still_saved_when_smtp_fails(self):
+        from unittest.mock import patch
+        from core.models import BetaFeedback
+
+        with patch('core.views.EmailMessage.send', side_effect=RuntimeError('SMTP unreachable')):
+            resp = self.auth_client.post(
+                reverse('core:submit_beta_feedback'),
+                {'category': 'GENERAL', 'message': 'Testing email resilience.'},
+                HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+            )
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.json()['success'])
+        fb = BetaFeedback.objects.get(message='Testing email resilience.')
+        self.assertFalse(fb.email_sent)
+        self.assertIn('SMTP unreachable', fb.email_error)
+
+    @override_settings(BETA_FEEDBACK_RATE_LIMIT_PER_HOUR=2)
+    def test_feedback_rate_limiting(self):
+        for i in range(2):
+            r = self.auth_client.post(
+                reverse('core:submit_beta_feedback'),
+                {'category': 'GENERAL', 'message': f'Note {i}'},
+                HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+            )
+            self.assertEqual(r.status_code, 200)
+
+        r_blocked = self.auth_client.post(
+            reverse('core:submit_beta_feedback'),
+            {'category': 'GENERAL', 'message': 'One too many'},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(r_blocked.status_code, 429)
+
+
+
 
 
 

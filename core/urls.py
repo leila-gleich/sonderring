@@ -68,6 +68,7 @@ urlpatterns = [
     # Interactive AJAX Endpoints
     path('items/<str:item_type>/<uuid:item_id>/toggle-status/', views.toggle_item_status_view, name='toggle_status'),
     path('items/<str:item_type>/<uuid:item_id>/reveal-code/', views.reveal_confirmation_code_view, name='reveal_code'),
+    path('beta/feedback/', views.submit_beta_feedback_view, name='submit_beta_feedback'),
 
     # Potential Trips (Pre-Trip Ideas, Specific Polls & Consensus Module)
     path('potential-trips/', potential_views.potential_trips_list_view, name='potential_trips_list'),

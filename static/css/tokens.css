@@ -30,6 +30,12 @@
     --sage-soft: #E5E8DC;
     --deep-olive: #6C6642;
 
+    /* Navy Blue Beta Accent */
+    --navy-beta: #1B365D;
+    --navy-beta-hover: #132847;
+    --navy-beta-soft: #EBF0F7;
+    --navy-beta-ring: rgba(27, 54, 93, 0.22);
+
     /* Semantic Mappings (also overrides legacy style.css tokens) */
     --primary: var(--sunbaked-terracotta);
     --primary-hover: var(--rust-terracotta);
