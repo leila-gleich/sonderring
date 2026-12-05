@@ -60,6 +60,7 @@
 - **AC-TS-01.2**: Upon creation, the creator is assigned as Owner (`created_by`) and added to the `trip_members` list.
 - **AC-TS-01.3**: TripSpace status defaults to `UPCOMING` and can transition to `CURRENT` or `PAST`.
 - **AC-TS-01.4**: Dashboard TripSpace cards remain minimal and uncluttered—showing cover art, title, dates, destination, status pill, and collaborator avatars without per-dimension item count badges.
+- **AC-TS-01.5**: On the dashboard, when the user has no upcoming or current trips, the empty-state CTA button displays **Create a Trip** if the user has one or more past trips, and **Create a New Trip** only when the user has no past trips.
 
 ---
 

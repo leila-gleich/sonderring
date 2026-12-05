@@ -107,7 +107,7 @@
         </div>
         <h3>No upcoming trips yet</h3>
         <p>Start planning your next getaway by creating a TripSpace.</p>
-        <button type="button" class="btn btn-primary" onclick="openModal('createTripModal')">Create your first trip</button>
+        <button type="button" class="btn btn-primary" onclick="openModal('createTripModal')">{% if past_trips %}Create a Trip{% else %}Create a New Trip{% endif %}</button>
     </div>
     {% endif %}
 </section>

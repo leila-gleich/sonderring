@@ -4010,6 +4010,62 @@ class DesertMinimalistUIRedesignTests(TestCase):
         self.assertContains(resp, 'id="itinerarySearchInput"')
         self.assertContains(resp, 'class="mobile-bottom-nav"')
 
+    def test_dashboard_empty_state_button_label_depends_on_past_trips(self):
+        """Empty-state CTA says 'Create a New Trip' with no past trips and 'Create a Trip' when past trips exist."""
+        from core.md_sync import disable_markdown_sync
+
+        fresh_user = UserProfile.objects.create(
+            email='fresh_traveler@sonderring.com',
+            handle='freshtraveler',
+            full_name='Fresh Traveler',
+            is_active=True,
+        )
+        client = Client()
+        session = client.session
+        session['user_id'] = str(fresh_user.id)
+        session.save()
+
+        # No upcoming trips and no past trips -> "Create a New Trip"
+        resp_no_past = client.get(reverse('core:dashboard'))
+        self.assertEqual(resp_no_past.status_code, 200)
+        self.assertContains(resp_no_past, '>Create a New Trip</button>')
+        self.assertNotContains(resp_no_past, '>Create a Trip</button>')
+
+        # Add a past trip where the user is an invited member -> "Create a Trip"
+        with disable_markdown_sync():
+            invited_past = Trip.objects.create(
+                title='Past Invited Trip',
+                location='Lisbon',
+                time_granularity='YEAR',
+                year=2024,
+                status='PAST',
+                created_by=self.user,
+            )
+            TripMember.objects.create(trip=invited_past, user=fresh_user, role='VIEWER')
+
+        resp_invited_past = client.get(reverse('core:dashboard'))
+        self.assertEqual(resp_invited_past.status_code, 200)
+        self.assertContains(resp_invited_past, '>Create a Trip</button>')
+        self.assertNotContains(resp_invited_past, '>Create a New Trip</button>')
+
+        # Replace with an owned past trip -> still "Create a Trip"
+        with disable_markdown_sync():
+            invited_past.delete()
+            Trip.objects.create(
+                title='Past Owned Trip',
+                location='Kyoto',
+                time_granularity='YEAR',
+                year=2023,
+                status='PAST',
+                created_by=fresh_user,
+            )
+
+        resp_owned_past = client.get(reverse('core:dashboard'))
+        self.assertEqual(resp_owned_past.status_code, 200)
+        self.assertContains(resp_owned_past, '>Create a Trip</button>')
+        self.assertNotContains(resp_owned_past, '>Create a New Trip</button>')
+
+
 
 
 
