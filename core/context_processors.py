@@ -32,6 +32,7 @@ def auth_feature_flags(request):
         'ENABLE_DEMO_SWITCHER': getattr(settings, 'ENABLE_DEMO_SWITCHER', False),
         'APP_ENV': app_env,
         'IS_STAGING': is_staging,
+        'IS_BETA': getattr(settings, 'IS_BETA', True),
         'nav_active_trips': nav_active_trips,
         'nav_potential_trips_count': nav_potential_trips_count,
         'now_year': timezone.now().year,

@@ -1,7 +1,7 @@
 # Living User Stories & Acceptance Criteria
 
 > **Document Status**: Canonical & Living  
-> **Last Updated**: 2026-10-31  
+> **Last Updated**: 2026-12-04  
 > **Traceability & Source Documents**:  
 > • [`PRD.md`](PRD.md) (Product Requirements Document)  
 > • [`MVP.md`](MVP.md) (MVP Scope & Roadmap)  
@@ -23,7 +23,7 @@
 1. **Continuous Synchronization**: Whenever changes, additions, or deprecations are made to specifications, form guidelines, schema models, or reference documents (such as `tripItemAttributesReference.md` or `AGENTS.md`), this document **must immediately be updated** to maintain parity.
 2. **Nomenclature Compliance**: All stories, acceptance criteria, and technical references must adhere strictly to the [TripSpace Nomenclature Architecture](../AGENTS.md#nomenclature-architecture-diagram) (TripSpace $\rightarrow$ Dimension $\rightarrow$ Item $\rightarrow$ Category, Input vs. Attribute, Readiness States: `IDEA`, `CONFIRMED`, `COMPLETE`).
 3. **Traceability**: Every story must link back to its originating specification requirement and verify both frontend (Item Input) and backend (Item Attribute) behavioral criteria.
-4. **Foundational Pillars Enforcement**: All user stories and criteria must enforce **Authenticity** (zero fabricated data), **Conciseness** (functional, fluff-free descriptions), **Standardization** (uniform fields across dimensions), and **Transparency** (explicit provenance and backlog tracking in [`docs/TASKS.md`](TASKS.md)).
+4. **Foundational Pillars Enforcement**: All user stories and criteria must enforce **Authenticity** (zero fabricated data), **Conciseness** (functional, fluff-free descriptions), **Standardization** (uniform fields across dimensions), and **Transparency** (explicit provenance and backlog tracking in [`docs/TASKS.md`](docs/TASKS.md)).
 
 ---
 
@@ -54,11 +54,13 @@
 - **AC-TS-01.1**: The user can create a TripSpace specifying:
   - **TripSpace Title** (`title`, required string)
   - **Location** (`destination`, string, e.g., "Orange County", "Iceland")
-  - **Time Granularity** (`time_granularity`, dropdown selection; default: `EXACT_RANGE`; options: `EXACT_RANGE`, `MONTH`, `SEASON`, `YEAR`, `APPROXIMATE`, `DAY_COUNT`, `IDEA`)
+  - **Time Granularity** (`time_granularity`, selection; default: `EXACT_RANGE`; options: `EXACT_RANGE`, `MONTH`, `SEASON_YEAR`, `YEAR`)
   - **Dates** (`start_date`, `end_date`, or textual range based on granularity)
   - **Description** (`description`, text area for trip overview)
 - **AC-TS-01.2**: Upon creation, the creator is assigned as Owner (`created_by`) and added to the `trip_members` list.
-- **AC-TS-01.3**: TripSpace status defaults to `UPCOMING` or `IDEA` (if exact dates are unset) and can transition to `CURRENT` or `PAST`.
+- **AC-TS-01.3**: TripSpace status defaults to `UPCOMING` and can transition to `CURRENT` or `PAST`.
+- **AC-TS-01.4**: Dashboard TripSpace cards remain minimal and uncluttered—showing cover art, title, dates, destination, status pill, and collaborator avatars without per-dimension item count badges.
+- **AC-TS-01.5**: On the dashboard, when the user has no upcoming or current trips, the empty-state CTA button displays **Create a Trip** if the user has one or more past trips, and **Create a New Trip** only when the user has no past trips.
 
 ---
 
@@ -68,8 +70,8 @@
 **So that** I don't need to open the workspace page just to adjust trip readiness.
 
 #### Acceptance Criteria
-- **AC-TS-02.1**: Clicking the status pill or dropdown on a trip card in the dashboard updates the trip status via an inline AJAX/Fetch call.
-- **AC-TS-02.2**: The interface reflects the new status immediately without requiring a full page redirect.
+- **AC-TS-02.1**: Selecting a status in the TripSpace card dropdown updates the trip status via an inline AJAX/Fetch call.
+- **AC-TS-02.2**: The interface reflects the new status immediately with a non-blocking toast notification without requiring a full page redirect (unless transitioning between Active and Past sections).
 
 ---
 
@@ -79,50 +81,46 @@
 **So that** friends who are not on the trip can contribute ideas without gaining editing access to my itinerary.
 
 #### Acceptance Criteria
-- **AC-TS-03.1**: Trip members can be invited with specific roles (`OWNER`, `EDITOR`, `VIEWER`).
-- **AC-TS-03.2**: A public recommendation link/widget allows external contributors to submit recommendations that appear in a dedicated "Recs" tab/queue.
+- **AC-TS-03.1**: Trip members can be invited with specific roles (`OWNER`, `EDITOR`, `VIEWER`) from the unified **Share** popover or Tripper avatar stack.
+- **AC-TS-03.2**: A public recommendation link in the unified **Share** popover allows external contributors to submit Taste and Play recommendations directly into the TripSpace.
 
 ---
 
 ## Epic 2: Dimension Architecture & Unified Structure
 
-### US-DIM-01: Four Foundational Dimensions
+### US-DIM-01: Four Foundational Dimensions & Day-by-Day Itinerary
 **As a** traveler planning a trip,  
-**I want** my itinerary partitioned into four dedicated dimensions: Move, Stay, Taste, and Play,  
-**So that** every aspect of my journey is organized according to Sonderring conventions.
+**I want** my itinerary organized into a Wanderlog-inspired day-by-day view alongside four dedicated dimensions (Move, Stay, Taste, and Play),  
+**So that** I can scan my schedule chronologically and manage dimension details cleanly across desktop and mobile viewports.
 
 #### Acceptance Criteria
-- **AC-DIM-01.1**: Every TripSpace displays four distinct dimension views:
-  1. ✈️ **Move** — Transit, flights, rail, ferries, driving routes, car rentals.
-  2. 🏨 **Stay** — Lodging, hotels, villas, campgrounds, apartments, rooms.
-  3. 🍽️ **Taste** — Restaurants, cafés, street food, bars, wineries.
-  4. 🎭 **Play** — Activities, tours, sights, hikes, performances, museums.
+- **AC-DIM-01.1**: Every TripSpace provides a collapsible left sidebar outline (desktop), horizontal rail (tablet), and sticky bottom bar (mobile) to switch between:
+  - **Itinerary** (Day-by-Day collapsible sections + **Unscheduled ideas** + live status/keyword filtering)
+  - **Move** — Transit, flights, rail, ferries, driving routes, car rentals.
+  - **Stay** — Lodging, hotels, villas, campgrounds, apartments, rooms.
+  - **Taste** — Restaurants, cafés, street food, bars, wineries.
+  - **Play** — Activities, tours, sights, hikes, performances, museums.
+  - **Vault** — Encrypted trip documents and booking PDFs.
 - **AC-DIM-01.2**: Every created item **must belong to exactly one dimension**. An item cannot exist unassociated with a dimension.
-- **AC-DIM-01.3**: Primary dimension icons/emojis (✈️, 🏨, 🍽️, 🎭) are isolated to dimension headers and may be toggled without altering underlying item icons.
-- **AC-DIM-01.4**: Each dimension view supports an optional notes/overview component at the top of the dimension container.
+- **AC-DIM-01.3**: UI chrome uses minimalist stroke SVG icons rather than raw OS emojis, paired with a warm borderless desert palette and single-storey `g` sans-serif typography (`Avenir Next`, `Avenir`, `Mulish`, `Mallanna`).
 
 ---
 
 ## Epic 3: Item Status-First Creation & Workflow
 
-### US-FLOW-01: Status-First Question Flow for Modals
-**As a** user clicking "Add" on any dimension (Move, Stay, Taste, Play),  
-**I want to** be asked the item's status first as its own dedicated question,  
-**So that** the subsequent form fields adapt to whether the item is an Idea, Confirmed reservation, or Complete memory.
+### US-FLOW-01: Single-Step Slide-Over Drawer with Top Segmented Readiness Control
+**As a** user adding or editing an item in any dimension (Move, Stay, Taste, Play),  
+**I want** an immediate slide-over drawer with a prominent 3-way readiness selector at the top and visible date fields,  
+**So that** I can switch between Idea, Confirmed, and Complete seamlessly without being forced through a multi-step wizard on every edit.
 
 #### Acceptance Criteria
-- **AC-FLOW-01.1**: When opening the Add modal for any dimension, Step 1 (`item-status-step`) presents a prominent prompt:
-  - *Move*: "What is the status of this transit leg?"
-  - *Stay*: "What is the status of this stay?"
-  - *Taste*: "What is the status of this food & drink spot?"
-  - *Play*: "What is the status of this activity?"
-- **AC-FLOW-01.2**: Step 1 displays three clear, selectable cards/buttons:
-  - 💡 **Idea** (`IDEA`)
-  - 📅 **Confirmed** (`CONFIRMED`)
-  - ✅ **Complete** (`COMPLETE`)
-- **AC-FLOW-01.3**: Selecting a status immediately advances the modal to Step 2 (`item-form-step`) showing the input form.
-- **AC-FLOW-01.4**: Status is **not** rendered as a standard select dropdown inside the main body of the form; it is maintained via a hidden input (`input[type="hidden"][name="status"]`).
-- **AC-FLOW-01.5**: Step 2 includes a persistent **Status Flow Bar** at the top showing the currently active status with a "Change Status" action that allows switching status without discarding filled inputs.
+- **AC-FLOW-01.1**: Opening Add or Edit for any dimension opens a right-side slide-over drawer (bottom sheet on mobile `< 720px`) displaying a 3-way segmented readiness control (`status-segmented-track`) at the top:
+  - **Idea** (`IDEA`)
+  - **Confirmed** (`CONFIRMED`)
+  - **Complete** (`COMPLETE`)
+- **AC-FLOW-01.2**: Status is maintained via a hidden input (`input[type="hidden"][name="status"]`) updated immediately by the segmented control without discarding filled inputs.
+- **AC-FLOW-01.3**: Date inputs are directly visible in the primary form body (never hidden behind "More Options") and dynamically toggle their required indicator (`*`) based on the selected readiness state.
+- **AC-FLOW-01.4**: Validation errors render inline inside the drawer and via floating toast notices rather than native browser `alert()` dialogs.
 
 ---
 
@@ -393,6 +391,20 @@
 
 ---
 
+## Epic 13: Site-Wide Beta Labeling & In-App Feedback
+
+### US-BETA-01: Navy Blue Site-Wide Beta Button & Feedback Modal
+**As a** signed-in traveler or guest visiting any Sonderring page during early beta,  
+**I want to** see a clear navy blue `BETA` button in the navigation bar that opens an in-place modal explaining the beta status with a quick feedback form,  
+**So that** I know the site is actively evolving and can report bugs or share ideas directly from the page I am on without losing my place.
+
+#### Acceptance Criteria
+- **AC-BETA-01.1**: Controlled by `IS_BETA` (default `True` in [config/settings.py](../config/settings.py)), a navy blue `BETA` pill button renders beside the `Sonderring` brand mark in the sticky navbar of [templates/base.html](../templates/base.html) across all authenticated, auth, and public pages (with a matching `Send Beta Feedback` footer trigger). Setting `IS_BETA=False` hides the button, footer trigger, and modal globally.
+- **AC-BETA-01.2**: Clicking `BETA` opens `#betaFeedbackModal` displaying the beta notice (*"Sonderring is in early beta with friends—features and layouts are actively evolving. All of your data is secure, but there may be some errors. If you have any feedback, I would love to know!"*) and an inline form with category selection (`Bug`, `Idea`, `General`), required message textarea, optional name field for logged-out guests (no `email` input on public views), and automatic capture of the current `page_url`.
+- **AC-BETA-01.3**: Submitting `POST /beta/feedback/` validates non-empty messages (≤ 4,000 chars), enforces IP rate limiting, persists a `BetaFeedback` record (viewable in Django Admin) first, and sends a non-blocking email notification to `BETA_FEEDBACK_RECIPIENT_EMAIL` (default `sonderringllc@gmail.com`) with `reply_to` set to the authenticated user's email when signed in. If email delivery fails, the record remains saved with `email_sent=False` and `email_error` logged, while the user still sees a clean confirmation.
+
+---
+
 ## 📊 Traceability Matrix
 
 | Epic / Story ID | Dimension | Scope | Reference Document Section | Primary Template / Code Location |
@@ -417,3 +429,4 @@
 | **US-PT-01** | Global | Potential Trips | `livingUserStoriesAndAcceptanceCriteria.md` Epic 12 | `core/models.py`, `core/potential_views.py`, `templates/potential_trip_workspace.html` |
 | **US-PT-02** | Global | Public Poll | `livingUserStoriesAndAcceptanceCriteria.md` Epic 12 | `core/potential_views.py`, `templates/public_potential_trip.html` |
 | **US-PT-03** | Global | Conversion | `livingUserStoriesAndAcceptanceCriteria.md` Epic 12 | `core/potential_views.py`, `templates/potential_trip_workspace.html` |
+| **US-BETA-01** | Global | Beta Feedback | `livingUserStoriesAndAcceptanceCriteria.md` Epic 13 | `core/models.py`, `core/views.py`, `templates/base.html`, `static/css/desert.css` |

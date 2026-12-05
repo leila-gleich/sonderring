@@ -1777,3 +1777,53 @@ class PollComment(models.Model):
         return f"Comment by {self.author_name} on {target}"
 
 
+class BetaFeedback(models.Model):
+    """
+    Stores beta feedback submitted from the global navbar Beta modal
+    (by signed-in users or logged-out guests) before sending email notification.
+    """
+    CATEGORY_CHOICES = [
+        ('BUG', 'Bug'),
+        ('IDEA', 'Idea'),
+        ('GENERAL', 'General'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    category = models.CharField(max_length=20, choices=CATEGORY_CHOICES, default='GENERAL')
+    message = models.TextField()
+    user = models.ForeignKey(
+        UserProfile,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='beta_feedback'
+    )
+    sender_name = models.CharField(max_length=120, blank=True, default='')
+    page_url = models.CharField(max_length=500, blank=True, default='')
+    app_env = models.CharField(max_length=32, blank=True, default='')
+    user_agent = models.CharField(max_length=500, blank=True, default='')
+    email_sent = models.BooleanField(default=False)
+    email_error = models.TextField(blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'beta_feedback'
+        verbose_name = 'Beta Feedback'
+        verbose_name_plural = 'Beta Feedback'
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['category', '-created_at'], name='idx_betafb_cat_created'),
+        ]
+
+    @property
+    def sender_display(self):
+        if self.user:
+            return f"{self.user.full_name} (@{self.user.handle})"
+        if self.sender_name:
+            return f"{self.sender_name} (Guest)"
+        return "Anonymous Guest"
+
+    def __str__(self):
+        return f"[{self.get_category_display()}] {self.sender_display} ({self.created_at:%Y-%m-%d})"
+
+

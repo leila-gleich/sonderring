@@ -179,3 +179,19 @@ In GitHub (**Settings → Branches → Add branch protection rule** for `main`):
   - `Django Tests & Migration Check (PostgreSQL 15)`
   - `Validate Docker Build & collectstatic`
 - Disable **Allow force pushes**.
+
+### 4.5 Beta Feedback Email Delivery (Gmail SMTP)
+All feedback submitted via the global navbar **Beta** modal is always saved to the `BetaFeedback` database table (viewable in Django Admin) first, and then emailed to `BETA_FEEDBACK_RECIPIENT_EMAIL` (default: `sonderringllc@gmail.com`).
+
+To enable live email delivery on Cloud Run (Staging or Production):
+1. Enable 2-Step Verification on `sonderringllc@gmail.com` and create a **Google App Password**.
+2. Store the App Password in Google Secret Manager (e.g., `gmail-app-password`) and attach it to your Cloud Run service alongside these environment variables:
+   - `IS_BETA=True` (set to `False` when graduating out of beta)
+   - `BETA_FEEDBACK_RECIPIENT_EMAIL=sonderringllc@gmail.com`
+   - `EMAIL_HOST=smtp.gmail.com`
+   - `EMAIL_PORT=587`
+   - `EMAIL_USE_TLS=True`
+   - `EMAIL_HOST_USER=sonderringllc@gmail.com`
+   - `EMAIL_HOST_PASSWORD` *(mounted from Secret Manager)*
+3. When `EMAIL_HOST` is omitted (such as local development), Django automatically falls back to `console.EmailBackend` so feedback prints to stdout without failing.
+

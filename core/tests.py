@@ -1124,10 +1124,10 @@ class PublicRecommendationTests(TestCase):
         self.assertContains(resp, "switchTab('stay', this)")
         self.assertContains(resp, "switchTab('taste', this)")
         self.assertContains(resp, "switchTab('play', this)")
-        self.assertContains(resp, '✈️ Move')
-        self.assertContains(resp, '🏨 Stay')
-        self.assertContains(resp, '🍽️ Taste')
-        self.assertContains(resp, '🎯 Play')
+        self.assertContains(resp, '<span>Move</span>')
+        self.assertContains(resp, '<span>Stay</span>')
+        self.assertContains(resp, '<span>Taste</span>')
+        self.assertContains(resp, '<span>Play</span>')
         # Recommendation Link button in workspace overview
         self.assertContains(resp, 'Recommendation Link')
         self.assertContains(resp, self.trip.rec_token)
@@ -1266,9 +1266,9 @@ class TripWorkspaceAddElementAndDisplayTests(TestCase):
         resp = self.client.get(reverse('core:trip_workspace', args=[self.trip.id]))
         self.assertEqual(resp.status_code, 200)
 
-        # 'Add Element' button in workspace actions
+        # 'Add item' button in workspace actions
         self.assertContains(resp, 'id="addElementBtn"')
-        self.assertContains(resp, 'Add Element ▾')
+        self.assertContains(resp, '<span>Add item</span>')
         self.assertContains(resp, 'id="addElementDropdownMenu"')
 
         # All 4 elements present in dropdown
@@ -2407,26 +2407,25 @@ class MoveStayTastePlayWorkflowTests(TestCase):
         self.assertIn('id="playMoreOptionsContent"', content)
         self.assertIn('togglePlayMoreOptions()', content)
 
-        # In addPlayModal, status is in the primary section immediately following title
+        # In addPlayModal, status segmented control is at the top and date is visible in primary inputs
         add_modal_idx = content.find('id="addPlayModal"')
-        title_idx = content.find('name="title"', add_modal_idx)
-        status_idx = content.find('name="status"', title_idx)
-        type_idx = content.find('name="play_type"', status_idx)
-        address_idx = content.find('name="address"', type_idx)
+        status_idx = content.find('name="status"', add_modal_idx)
+        title_idx = content.find('name="title"', status_idx)
+        type_idx = content.find('name="play_type"', title_idx)
+        date_idx = content.find('name="date"', type_idx)
+        address_idx = content.find('name="address"', date_idx)
         notes_idx = content.find('name="notes"', address_idx)
         more_btn_idx = content.find('id="btnTogglePlayMoreOptions"', notes_idx)
         more_content_idx = content.find('id="playMoreOptionsContent"', more_btn_idx)
 
-        self.assertTrue(add_modal_idx < title_idx < status_idx < type_idx < address_idx < notes_idx < more_btn_idx < more_content_idx)
+        self.assertTrue(add_modal_idx < status_idx < title_idx < type_idx < date_idx < address_idx < notes_idx < more_btn_idx < more_content_idx)
 
         # Inside More Options content:
         tier_idx = content.find('name="price_tier"', more_content_idx)
-        date_idx = content.find('name="date"', more_content_idx)
         code_idx = content.find('name="confirmation_code"', more_content_idx)
         docs_idx = content.find('name="documents"', more_content_idx)
 
-        self.assertTrue(more_content_idx < tier_idx < code_idx)
-        self.assertTrue(more_content_idx < date_idx < docs_idx)
+        self.assertTrue(more_content_idx < tier_idx < code_idx < docs_idx)
 
         # Verify editPlayModal structure
         edit_modal_id = f'id="editPlayModal_{play.id}"'
@@ -2581,70 +2580,35 @@ class MoveStayTastePlayWorkflowTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         content = resp.content.decode('utf-8')
 
-        # 1. Add Stay Modal
-        self.assertIn('id="addStayModal"', content)
-        add_stay_idx = content.find('id="addStayModal"')
-        add_stay_end = content.find('id="addMoveModal"')
-        stay_chunk = content[add_stay_idx:add_stay_end]
-        self.assertIn('class="item-status-step"', stay_chunk)
-        self.assertIn('class="item-form-step"', stay_chunk)
-        self.assertIn('What is the status of this stay?', stay_chunk)
-        self.assertIn('data-status="IDEA"', stay_chunk)
-        self.assertIn('data-status="CONFIRMED"', stay_chunk)
-        self.assertIn('data-status="COMPLETE"', stay_chunk)
-        self.assertIn('class="status-flow-bar"', stay_chunk)
-        self.assertIn('Change Status', stay_chunk)
-        self.assertNotIn('<select name="status"', stay_chunk)
-        self.assertIn('<input type="hidden" name="status"', stay_chunk)
+        # 1-4. Add Drawers (Stay, Move, Taste, Play) render single-step segmented readiness controls at top
+        for modal_id, next_marker in [
+            ('id="addStayModal"', 'id="addMoveModal"'),
+            ('id="addMoveModal"', 'id="addTasteModal"'),
+            ('id="addTasteModal"', 'id="addPlayModal"'),
+            ('id="addPlayModal"', 'id="inviteMemberModal"'),
+        ]:
+            self.assertIn(modal_id, content)
+            start_idx = content.find(modal_id)
+            end_idx = content.find(next_marker)
+            chunk = content[start_idx:end_idx]
+            self.assertIn('drawer-backdrop', chunk)
+            self.assertIn('class="status-segmented-track"', chunk)
+            self.assertIn('data-status="IDEA"', chunk)
+            self.assertIn('data-status="CONFIRMED"', chunk)
+            self.assertIn('data-status="COMPLETE"', chunk)
+            self.assertNotIn('<select name="status"', chunk)
+            self.assertIn('<input type="hidden" name="status"', chunk)
 
-        # 2. Add Move Modal
-        add_move_idx = content.find('id="addMoveModal"')
-        add_taste_idx = content.find('id="addTasteModal"')
-        move_chunk = content[add_move_idx:add_taste_idx]
-        self.assertIn('class="item-status-step"', move_chunk)
-        self.assertIn('class="item-form-step"', move_chunk)
-        self.assertIn('What is the status of this transit leg?', move_chunk)
-        self.assertIn('data-status="IDEA"', move_chunk)
-        self.assertIn('data-status="CONFIRMED"', move_chunk)
-        self.assertIn('data-status="COMPLETE"', move_chunk)
-        self.assertIn('class="status-flow-bar"', move_chunk)
-        self.assertNotIn('<select name="status"', move_chunk)
-        self.assertIn('<input type="hidden" name="status"', move_chunk)
-
-        # 3. Add Taste Modal
-        add_play_idx = content.find('id="addPlayModal"')
-        taste_chunk = content[add_taste_idx:add_play_idx]
-        self.assertIn('class="item-status-step"', taste_chunk)
-        self.assertIn('class="item-form-step"', taste_chunk)
-        self.assertIn('What is the status of this food & drink spot?', taste_chunk)
-        self.assertIn('data-status="IDEA"', taste_chunk)
-        self.assertIn('data-status="CONFIRMED"', taste_chunk)
-        self.assertIn('data-status="COMPLETE"', taste_chunk)
-        self.assertIn('class="status-flow-bar"', taste_chunk)
-        self.assertNotIn('<select name="status"', taste_chunk)
-        self.assertIn('<input type="hidden" name="status"', taste_chunk)
-
-        # 4. Add Play Modal
-        invite_idx = content.find('id="inviteMemberModal"')
-        play_chunk = content[add_play_idx:invite_idx]
-        self.assertIn('class="item-status-step"', play_chunk)
-        self.assertIn('class="item-form-step"', play_chunk)
-        self.assertIn('What is the status of this activity?', play_chunk)
-        self.assertIn('data-status="IDEA"', play_chunk)
-        self.assertIn('data-status="CONFIRMED"', play_chunk)
-        self.assertIn('data-status="COMPLETE"', play_chunk)
-        self.assertIn('class="status-flow-bar"', play_chunk)
-        self.assertNotIn('<select name="status"', play_chunk)
-        self.assertIn('<input type="hidden" name="status"', play_chunk)
-
-        # 5. Edit Modals
+        # 5. Edit Drawers (no forced 2-step wizard; segmented status control directly at top)
         for modal_id in [f'editStayModal_{stay.id}', f'editTasteModal_{taste.id}', f'editPlayModal_{play.id}', f'editMoveModal_{move.id}']:
             self.assertIn(modal_id, content)
             idx = content.find(modal_id)
-            modal_sub = content[idx:idx + 15000]
-            self.assertIn('class="item-status-step"', modal_sub)
-            self.assertIn('class="item-form-step"', modal_sub)
-            self.assertIn('class="status-flow-bar"', modal_sub)
+            modal_sub = content[idx:idx + 12000]
+            self.assertIn('drawer-backdrop', modal_sub)
+            self.assertIn('class="status-segmented-track"', modal_sub)
+            self.assertIn('data-status="IDEA"', modal_sub)
+            self.assertIn('data-status="CONFIRMED"', modal_sub)
+            self.assertIn('data-status="COMPLETE"', modal_sub)
             self.assertNotIn('<select name="status"', modal_sub)
             self.assertIn('<input type="hidden" name="status"', modal_sub)
 
@@ -4004,6 +3968,7 @@ class PotentialTripModuleTests(TestCase):
         )
         self.assertGreater(len(long_airbnb_url), 400)
 
+
         # 1. Add Stay option with >200-char URL (previously raised DataError: varchar(200))
         add_resp = self.org_client.post(
             reverse('core:add_poll_option', args=[ptrip.id]),
@@ -4066,3 +4031,300 @@ class PotentialTripModuleTests(TestCase):
         self.assertIsNotNone(ptrip.converted_trip)
         stay = Stay.objects.get(trip=ptrip.converted_trip, title='Lake View Cabin with Hot Tub')
         self.assertEqual(stay.booking_link, updated_url)
+
+
+class DesertMinimalistUIRedesignTests(TestCase):
+    """Verify Desert Minimalist UI redesign: typography, clean dashboard cards, Day-by-Day itinerary, and mobile nav."""
+
+    def setUp(self):
+        self.client = Client()
+        self.user = UserProfile.objects.create(
+            email='desert_ui@sonderring.com',
+            handle='desertui',
+            full_name='Leila Desert',
+            is_active=True,
+        )
+        self.trip = Trip.objects.create(
+            title='Iceland 26',
+            location='Golden Circle & Reykjavik',
+            time_granularity='EXACT_RANGE',
+            start_date=datetime.date(2026, 10, 13),
+            end_date=datetime.date(2026, 10, 22),
+            status='UPCOMING',
+            created_by=self.user,
+        )
+        TripMember.objects.create(trip=self.trip, user=self.user, role='OWNER')
+
+        Move.objects.create(
+            trip=self.trip,
+            title='Flight to Keflavik',
+            mode='Planes',
+            origin_address='LAX',
+            destination_address='KEF',
+            departure_time=timezone.make_aware(datetime.datetime(2026, 10, 13, 15, 25)),
+            status='CONFIRMED',
+            created_by=self.user,
+        )
+        Stay.objects.create(
+            trip=self.trip,
+            title='Hotel Grimsborgir',
+            place_type='Hotel',
+            check_in=timezone.make_aware(datetime.datetime(2026, 10, 13, 16, 0)),
+            check_out=timezone.make_aware(datetime.datetime(2026, 10, 16, 11, 0)),
+            status='CONFIRMED',
+            created_by=self.user,
+        )
+        Taste.objects.create(
+            trip=self.trip,
+            title='Kol Restaurant',
+            taste_type='Food',
+            status='IDEA',
+            created_by=self.user,
+        )
+
+        session = self.client.session
+        session['user_id'] = str(self.user.id)
+        session.save()
+
+    def tearDown(self):
+        from core.md_sync import delete_trip_markdown
+        delete_trip_markdown(self.trip)
+
+    def test_dashboard_uses_desert_tokens_normal_g_fonts_and_clean_cards(self):
+        resp = self.client.get(reverse('core:dashboard'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'css/tokens.css')
+        self.assertContains(resp, 'css/desert.css')
+        self.assertContains(resp, 'family=Mallanna&family=Mulish')
+        # Dashboard trip cards omit Move/Stay/Taste/Play count badges
+        self.assertNotContains(resp, 'trip-stats-badges')
+
+    def test_workspace_renders_day_by_day_itinerary_sidebar_shortcuts_and_mobile_nav(self):
+        resp = self.client.get(reverse('core:trip_workspace', args=[self.trip.id]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(len(resp.context['itinerary_days']), 1)
+        self.assertEqual(resp.context['itinerary_days'][0]['anchor_id'], 'day-2026-10-13')
+        self.assertEqual(resp.context['itinerary_days'][0]['day_label'], 'Day 1')
+        self.assertEqual(len(resp.context['unscheduled_items']), 1)
+
+        self.assertContains(resp, 'class="workspace-sidebar"')
+        self.assertContains(resp, 'id="day-2026-10-13"')
+        self.assertContains(resp, 'id="unscheduled-ideas"')
+        self.assertContains(resp, 'id="itinerarySearchInput"')
+        self.assertContains(resp, 'class="mobile-bottom-nav"')
+
+    def test_dashboard_empty_state_button_label_depends_on_past_trips(self):
+        """Empty-state CTA says 'Create a New Trip' with no past trips and 'Create a Trip' when past trips exist."""
+        from core.md_sync import disable_markdown_sync
+
+        fresh_user = UserProfile.objects.create(
+            email='fresh_traveler@sonderring.com',
+            handle='freshtraveler',
+            full_name='Fresh Traveler',
+            is_active=True,
+        )
+        client = Client()
+        session = client.session
+        session['user_id'] = str(fresh_user.id)
+        session.save()
+
+        # No upcoming trips and no past trips -> "Create a New Trip"
+        resp_no_past = client.get(reverse('core:dashboard'))
+        self.assertEqual(resp_no_past.status_code, 200)
+        self.assertContains(resp_no_past, '>Create a New Trip</button>')
+        self.assertNotContains(resp_no_past, '>Create a Trip</button>')
+
+        # Add a past trip where the user is an invited member -> "Create a Trip"
+        with disable_markdown_sync():
+            invited_past = Trip.objects.create(
+                title='Past Invited Trip',
+                location='Lisbon',
+                time_granularity='YEAR',
+                year=2024,
+                status='PAST',
+                created_by=self.user,
+            )
+            TripMember.objects.create(trip=invited_past, user=fresh_user, role='VIEWER')
+
+        resp_invited_past = client.get(reverse('core:dashboard'))
+        self.assertEqual(resp_invited_past.status_code, 200)
+        self.assertContains(resp_invited_past, '>Create a Trip</button>')
+        self.assertNotContains(resp_invited_past, '>Create a New Trip</button>')
+
+        # Replace with an owned past trip -> still "Create a Trip"
+        with disable_markdown_sync():
+            invited_past.delete()
+            Trip.objects.create(
+                title='Past Owned Trip',
+                location='Kyoto',
+                time_granularity='YEAR',
+                year=2023,
+                status='PAST',
+                created_by=fresh_user,
+            )
+
+        resp_owned_past = client.get(reverse('core:dashboard'))
+        self.assertEqual(resp_owned_past.status_code, 200)
+        self.assertContains(resp_owned_past, '>Create a Trip</button>')
+        self.assertNotContains(resp_owned_past, '>Create a New Trip</button>')
+
+
+class BetaFeedbackTests(TestCase):
+    """Tests for site-wide navy Beta button, modal rendering, DB persistence, and email notification."""
+
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        self.user = UserProfile.objects.create(
+            handle='betatester',
+            email='betatester@sonderring.com',
+            full_name='Beta Tester',
+            is_active=True,
+        )
+        self.auth_client = Client()
+        session = self.auth_client.session
+        session['user_id'] = str(self.user.id)
+        session.save()
+        self.guest_client = Client()
+
+    def test_beta_button_and_modal_rendered_globally_when_enabled(self):
+        expected_copy = (
+            "Sonderring is in early beta with friends—features and layouts are actively evolving. "
+            "All of your data is secure, but there may be some errors. "
+            "If you have any feedback, I would love to know!"
+        )
+        # Authenticated dashboard view
+        resp_dash = self.auth_client.get(reverse('core:dashboard'))
+        self.assertEqual(resp_dash.status_code, 200)
+        self.assertContains(resp_dash, 'class="beta-pill-btn"')
+        self.assertContains(resp_dash, 'id="betaFeedbackModal"')
+        self.assertContains(resp_dash, expected_copy)
+        # Logged-in user should not see guest name input
+        self.assertNotContains(resp_dash, 'name="sender_name"')
+
+        # Logged-out login view
+        resp_login = self.guest_client.get(reverse('core:login'))
+        self.assertEqual(resp_login.status_code, 200)
+        self.assertContains(resp_login, 'class="beta-pill-btn"')
+        self.assertContains(resp_login, expected_copy)
+        self.assertContains(resp_login, 'name="sender_name"')
+
+    @override_settings(IS_BETA=False)
+    def test_beta_button_and_modal_hidden_when_is_beta_false(self):
+        resp = self.auth_client.get(reverse('core:dashboard'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotContains(resp, 'class="beta-pill-btn"')
+        self.assertNotContains(resp, 'id="betaFeedbackModal"')
+
+    def test_authenticated_ajax_feedback_saves_and_emails_recipient(self):
+        from django.core import mail
+        from core.models import BetaFeedback
+
+        resp = self.auth_client.post(
+            reverse('core:submit_beta_feedback'),
+            {
+                'category': 'BUG',
+                'message': 'Date picker clipped on mobile trip workspace.',
+                'page_url': 'https://sonderring.com/trips/123/',
+            },
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertTrue(data['success'])
+
+        fb = BetaFeedback.objects.get(id=data['feedback_id'])
+        self.assertEqual(fb.category, 'BUG')
+        self.assertEqual(fb.user, self.user)
+        self.assertEqual(fb.sender_name, 'Beta Tester')
+        self.assertEqual(fb.page_url, 'https://sonderring.com/trips/123/')
+        self.assertTrue(fb.email_sent)
+        self.assertEqual(fb.email_error, '')
+
+        self.assertEqual(len(mail.outbox), 1)
+        sent = mail.outbox[0]
+        self.assertEqual(sent.to, ['sonderringllc@gmail.com'])
+        self.assertEqual(sent.reply_to, ['betatester@sonderring.com'])
+        self.assertIn('Bug', sent.subject)
+        self.assertIn('Date picker clipped on mobile trip workspace.', sent.body)
+        self.assertIn('https://sonderring.com/trips/123/', sent.body)
+
+    def test_guest_standard_post_feedback_saves_and_emails(self):
+        from django.core import mail
+        from core.models import BetaFeedback
+
+        resp = self.guest_client.post(
+            reverse('core:submit_beta_feedback'),
+            {
+                'category': 'IDEA',
+                'message': 'Would love a packing checklist!',
+                'sender_name': 'Sam',
+                'page_url': 'https://sonderring.com/plan/abc123/',
+            },
+            HTTP_REFERER=reverse('core:login'),
+        )
+        self.assertEqual(resp.status_code, 302)
+        fb = BetaFeedback.objects.get(message='Would love a packing checklist!')
+        self.assertIsNone(fb.user)
+        self.assertEqual(fb.sender_name, 'Sam')
+        self.assertEqual(fb.category, 'IDEA')
+        self.assertTrue(fb.email_sent)
+
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ['sonderringllc@gmail.com'])
+        self.assertEqual(mail.outbox[0].reply_to, [])
+        self.assertIn('Sam (Guest)', mail.outbox[0].body)
+
+    def test_empty_message_rejected_and_invalid_category_defaults_to_general(self):
+        from core.models import BetaFeedback
+
+        resp_empty = self.auth_client.post(
+            reverse('core:submit_beta_feedback'),
+            {'category': 'BUG', 'message': '   '},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(resp_empty.status_code, 400)
+        self.assertEqual(BetaFeedback.objects.count(), 0)
+
+        resp_bad_cat = self.auth_client.post(
+            reverse('core:submit_beta_feedback'),
+            {'category': 'INVALID_CAT', 'message': 'Works smoothly!'},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(resp_bad_cat.status_code, 200)
+        fb = BetaFeedback.objects.first()
+        self.assertEqual(fb.category, 'GENERAL')
+
+    def test_feedback_still_saved_when_smtp_fails(self):
+        from unittest.mock import patch
+        from core.models import BetaFeedback
+
+        with patch('core.views.EmailMessage.send', side_effect=RuntimeError('SMTP unreachable')):
+            resp = self.auth_client.post(
+                reverse('core:submit_beta_feedback'),
+                {'category': 'GENERAL', 'message': 'Testing email resilience.'},
+                HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+            )
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.json()['success'])
+        fb = BetaFeedback.objects.get(message='Testing email resilience.')
+        self.assertFalse(fb.email_sent)
+        self.assertIn('SMTP unreachable', fb.email_error)
+
+    @override_settings(BETA_FEEDBACK_RATE_LIMIT_PER_HOUR=2)
+    def test_feedback_rate_limiting(self):
+        for i in range(2):
+            r = self.auth_client.post(
+                reverse('core:submit_beta_feedback'),
+                {'category': 'GENERAL', 'message': f'Note {i}'},
+                HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+            )
+            self.assertEqual(r.status_code, 200)
+
+        r_blocked = self.auth_client.post(
+            reverse('core:submit_beta_feedback'),
+            {'category': 'GENERAL', 'message': 'One too many'},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(r_blocked.status_code, 429)
+

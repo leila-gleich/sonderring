@@ -9,10 +9,12 @@
     <link rel="icon" type="image/png" href="{% static 'images/favicon.png' %}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Mallanna&family=Mulish:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/tokens.css' %}">
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
+    <link rel="stylesheet" href="{% static 'css/desert.css' %}">
 </head>
-<body>
+<body class="{% block body_class %}{% endblock %}">
     {% if IS_STAGING %}
     <div class="staging-banner" role="status" aria-live="polite">
         <span class="staging-banner-pill">STAGING</span>
@@ -21,18 +23,26 @@
     {% endif %}
     <header class="navbar">
         <div class="nav-left">
-            <a href="{% url 'core:dashboard' %}" class="logo">
-                <span class="logo-mark">🪐</span> Sonderring
-            </a>
-            <span class="nav-tagline">Friend Group Travel Hub</span>
+            <a href="{% url 'core:dashboard' %}" class="logo">Sonderring</a>
+            {% if IS_BETA %}
+            <button type="button"
+                    class="beta-pill-btn"
+                    onclick="openBetaFeedbackModal()"
+                    aria-haspopup="dialog"
+                    aria-controls="betaFeedbackModal"
+                    title="Sonderring is in Beta — share feedback">
+                Beta
+            </button>
+            {% endif %}
         </div>
-        <nav class="nav-links">
+        <nav class="nav-links" aria-label="Primary">
             {% if current_user %}
             <div class="nav-dropdown-wrapper">
                 <div class="nav-split-link">
-                    <a href="{% url 'core:dashboard' %}" class="nav-link">TripSpaces</a>
-                    <button type="button" class="btn-nav-dropdown" onclick="toggleDropdown('tripspacesDropdownMenu')" aria-label="Toggle Active TripSpaces Menu" title="Quick-switch to an active TripSpace">
-                        <span class="nav-trips-badge">{{ nav_active_trips|length }}</span> ▾
+                    <a href="{% url 'core:dashboard' %}" class="nav-link {% if request.resolver_match.url_name == 'dashboard' or request.resolver_match.url_name == 'trip_workspace' %}active{% endif %}">TripSpaces</a>
+                    <button type="button" class="btn-nav-dropdown" onclick="toggleDropdown('tripspacesDropdownMenu')" aria-label="Toggle Active TripSpaces Menu" title="Switch to an active TripSpace">
+                        <span class="nav-trips-badge">{{ nav_active_trips|length }}</span>
+                        <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
                     </button>
                 </div>
                 <div id="tripspacesDropdownMenu" class="tripspaces-dropdown-menu">
@@ -45,10 +55,10 @@
                         <a href="{% url 'core:trip_workspace' nav_trip.id %}" class="dropdown-item tripspace-dropdown-item {% if trip and trip.id == nav_trip.id %}active-tripspace{% endif %}">
                             <div class="tripspace-dropdown-main">
                                 <span class="tripspace-dropdown-title">{{ nav_trip.title }}</span>
-                                <span class="status-pill status-{{ nav_trip.status|lower }}">{{ nav_trip.get_status_display }}</span>
+                                <span class="status-pill status-{{ nav_trip.status|lower }} status-pill-trip-{{ nav_trip.id }}">{{ nav_trip.get_status_display }}</span>
                             </div>
                             <div class="tripspace-dropdown-meta">
-                                <span>📍 {{ nav_trip.location|truncatechars:32 }}</span>
+                                <span>{{ nav_trip.location|truncatechars:32 }}</span>
                                 <span>· {{ nav_trip.formatted_dates }}</span>
                             </div>
                         </a>
@@ -59,9 +69,13 @@
                         {% endfor %}
                     </div>
                     <div class="dropdown-divider"></div>
-                    <a href="{% url 'core:dashboard' %}" class="dropdown-item">🗺️ View All TripSpaces</a>
+                    <a href="{% url 'core:dashboard' %}" class="dropdown-item">
+                        <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                        <span>View All TripSpaces</span>
+                    </a>
                     <button type="button" class="dropdown-item dropdown-action-primary" onclick="closeAllDropdowns(); openModal('createTripModal')">
-                        ✨ + Create a New TripSpace
+                        <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+                        <span>New TripSpace</span>
                     </button>
                 </div>
             </div>
@@ -69,20 +83,18 @@
             <a href="{% url 'core:dashboard' %}" class="nav-link">TripSpaces</a>
             {% endif %}
             {% if current_user %}
-            <a href="{% url 'core:potential_trips_list' %}" class="nav-link nav-potential-link">
+            <a href="{% url 'core:potential_trips_list' %}" class="nav-link nav-potential-link {% if 'potential_trip' in request.resolver_match.url_name %}active{% endif %}">
                 Potential Trips{% if nav_potential_trips_count %} <span class="nav-trips-badge">{{ nav_potential_trips_count }}</span>{% endif %}
             </a>
             {% endif %}
-            <a href="{% url 'core:profile' %}" class="nav-link">Profile</a>
-            <a href="http://sonderring.com" target="_blank" class="nav-link">Prototype ↗</a>
-            {% if current_user %}
-            <button type="button" class="btn btn-sm btn-primary nav-create-btn" onclick="openModal('createTripModal')">
-                + Create Trip
-            </button>
-            {% endif %}
+            <a href="{% url 'core:profile' %}" class="nav-link {% if request.resolver_match.url_name == 'profile' %}active{% endif %}">Profile</a>
         </nav>
         <div class="nav-right">
             {% if current_user %}
+            <button type="button" class="btn btn-sm btn-primary nav-create-btn" onclick="openModal('createTripModal')">
+                <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+                <span>New Trip</span>
+            </button>
             <div class="user-menu-wrapper">
                 <a href="{% url 'core:profile' %}" class="user-pill" title="View Profile">
                     {% if current_user.profile_image_url %}
@@ -95,36 +107,41 @@
                         <span class="user-handle">@{{ current_user.handle }}</span>
                     </div>
                 </a>
-                <!-- Switcher Dropdown Trigger -->
-                <button type="button" class="btn-user-switch" onclick="toggleDropdown('userSwitchMenu')" title="Switch User / Logout">
-                    ▾
+                <button type="button" class="btn-user-switch" onclick="toggleDropdown('userSwitchMenu')" aria-label="Account Menu" title="Account Menu">
+                    <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
                 </button>
                 <div id="userSwitchMenu" class="user-dropdown-menu">
                     <div class="dropdown-header">
                         <span class="text-muted">Signed in as</span>
                         <strong>{{ current_user.full_name }}</strong>
                     </div>
-                    <a href="{% url 'core:profile' %}" class="dropdown-item">👤 View My Profile</a>
+                    <a href="{% url 'core:profile' %}" class="dropdown-item">
+                        <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
+                        <span>View Profile</span>
+                    </a>
                     {% if ENABLE_DEMO_SWITCHER and all_users %}
                     <div class="dropdown-divider"></div>
-                    <div class="dropdown-label">Switch Active User (Demo):</div>
+                    <div class="dropdown-label">Switch Active User</div>
                     {% for u in all_users %}
                     <form method="POST" action="{% url 'core:switch_user' %}" class="dropdown-switch-form">
                         {% csrf_token %}
                         <input type="hidden" name="user_id" value="{{ u.id }}">
                         <button type="submit" class="dropdown-item switch-item {% if current_user.id == u.id %}active-switch{% endif %}">
-                            <span>{% if current_user.id == u.id %}✓{% else %}○{% endif %}</span>
+                            <span>{% if current_user.id == u.id %}●{% else %}○{% endif %}</span>
                             <span>{{ u.full_name }} (@{{ u.handle }})</span>
                         </button>
                     </form>
                     {% endfor %}
                     {% endif %}
                     <div class="dropdown-divider"></div>
-                    <a href="{% url 'core:logout' %}" class="dropdown-item text-danger">🚪 Log Out</a>
+                    <a href="{% url 'core:logout' %}" class="dropdown-item text-danger">
+                        <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                        <span>Log Out</span>
+                    </a>
                 </div>
             </div>
             {% else %}
-            <a href="{% url 'core:login' %}" class="btn btn-primary btn-sm">Log In</a>
+            <a href="{% url 'core:login' %}" class="btn btn-primary btn-sm">Sign In</a>
             {% endif %}
         </div>
     </header>
@@ -133,9 +150,15 @@
     <div class="messages-container">
         {% for message in messages %}
         <div class="alert alert-{{ message.tags }}">
-            <span class="alert-icon">{% if message.tags == 'error' %}⚠️{% else %}✨{% endif %}</span>
+            <span class="alert-icon">
+                {% if message.tags == 'error' %}
+                <svg class="ui-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                {% else %}
+                <svg class="ui-icon" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                {% endif %}
+            </span>
             <span class="alert-text">{{ message }}</span>
-            <button class="alert-close" onclick="this.parentElement.remove()">×</button>
+            <button type="button" class="alert-close" onclick="this.parentElement.remove()" aria-label="Dismiss">×</button>
         </div>
         {% endfor %}
     </div>
@@ -147,8 +170,10 @@
 
     <footer class="footer">
         <div class="footer-content">
-            <p><strong>Sonderring v0</strong> — Collaborative Travel with End-to-End Field-Level Encryption & Hybrid Time Flexibility.</p>
-            <p class="footer-subtext">Designed for friend groups organizing Move, Stay, Taste, and Play.</p>
+            <p>
+                Sonderring{% if IS_BETA %} Beta{% endif %} · Collaborative trip planning for Move, Stay, Taste, and Play.{% if IS_BETA %}
+                <button type="button" class="beta-footer-btn" onclick="openBetaFeedbackModal()">Send Beta Feedback</button>{% endif %}
+            </p>
         </div>
     </footer>
 
@@ -160,27 +185,29 @@
         <div class="modal-card">
             <div class="modal-header">
                 <div>
-                    <h3 class="modal-title">Create a New TripSpace</h3>
-                    <p class="modal-subtitle">Start organizing a trip with friends with flexible or exact dates.</p>
+                    <h3 class="modal-title">New TripSpace</h3>
+                    <p class="modal-subtitle">Start planning a journey with exact or flexible dates.</p>
                 </div>
-                <button type="button" class="modal-close" onclick="closeModal('createTripModal')">×</button>
+                <button type="button" class="modal-close" onclick="closeModal('createTripModal')" aria-label="Close">
+                    <svg class="ui-icon" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                </button>
             </div>
 
             <form method="POST" action="{% url 'core:create_trip' %}" class="modal-form">
                 {% csrf_token %}
 
                 <div class="form-group">
-                    <label for="tripTitle" class="form-label">Trip Title <span class="required">*</span></label>
-                    <input type="text" id="tripTitle" name="title" class="form-control" placeholder="e.g., Malticilia 26, Iceland Ring Road, Montreal Weekend" required>
+                    <label for="tripTitle" class="form-label">Trip Name <span class="required">*</span></label>
+                    <input type="text" id="tripTitle" name="title" class="form-control" placeholder="e.g. Malticilia 26, Iceland Ring Road, Montreal Weekend" required>
                 </div>
 
                 <div class="form-row">
                     <div class="form-col" style="flex: 2;">
-                        <label for="tripLocation" class="form-label">Destination Location <span class="required">*</span></label>
-                        <input type="text" id="tripLocation" name="location" class="form-control" placeholder="e.g., Malta, Sicily & Gozo" required>
+                        <label for="tripLocation" class="form-label">Destination <span class="required">*</span></label>
+                        <input type="text" id="tripLocation" name="location" class="form-control" placeholder="e.g. Malta, Sicily & Gozo" required>
                     </div>
                     <div class="form-col">
-                        <label for="tripStatus" class="form-label">TripSpace Status</label>
+                        <label for="tripStatus" class="form-label">Status</label>
                         <select id="tripStatus" name="status" class="form-control">
                             <option value="UPCOMING" selected>Upcoming</option>
                             <option value="CURRENT">Current</option>
@@ -190,26 +217,26 @@
                 </div>
 
                 <div class="form-group">
-                    <label for="tripDesc" class="form-label">Overview & Notes (Optional)</label>
-                    <textarea id="tripDesc" name="description" class="form-control" rows="2" placeholder="Brief trip description or goals..."></textarea>
+                    <label for="tripDesc" class="form-label">Notes (Optional)</label>
+                    <textarea id="tripDesc" name="description" class="form-control" rows="2" placeholder="Brief overview or goals..."></textarea>
                 </div>
 
                 <!-- Hybrid Time Granularity Selector -->
                 <div class="form-group">
-                    <label class="form-label">Date Flexibility / Time Granularity</label>
+                    <label class="form-label">When are you going?</label>
                     <div class="granularity-toggle-bar">
                         <label class="granularity-option">
                             <input type="radio" name="time_granularity" value="EXACT_RANGE" checked onchange="updateDateInputs(this.value)">
                             <span class="granularity-box">
                                 <strong>Exact Dates</strong>
-                                <small>Specific calendar range</small>
+                                <small>Specific range</small>
                             </span>
                         </label>
 
                         <label class="granularity-option">
                             <input type="radio" name="time_granularity" value="SEASON_YEAR" onchange="updateDateInputs(this.value)">
                             <span class="granularity-box">
-                                <strong>Season & Year</strong>
+                                <strong>Season</strong>
                                 <small>e.g. Summer 2026</small>
                             </span>
                         </label>
@@ -218,7 +245,7 @@
                             <input type="radio" name="time_granularity" value="MONTH" onchange="updateDateInputs(this.value)">
                             <span class="granularity-box">
                                 <strong>Month Span</strong>
-                                <small>e.g. July–August 2026</small>
+                                <small>e.g. Jul–Aug 2026</small>
                             </span>
                         </label>
 
@@ -226,7 +253,7 @@
                             <input type="radio" name="time_granularity" value="YEAR" onchange="updateDateInputs(this.value)">
                             <span class="granularity-box">
                                 <strong>Year Only</strong>
-                                <small>Broad 2027 season</small>
+                                <small>Broad 2027 plan</small>
                             </span>
                         </label>
                     </div>
@@ -373,8 +400,146 @@
     </div>
     {% endif %}
 
-    <!-- Global JavaScript for Modals & Interactive Actions -->
+    {% if IS_BETA %}
+    <!-- ==========================================
+         GLOBAL BETA INFO & FEEDBACK MODAL
+         ========================================== -->
+    <div id="betaFeedbackModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="betaFeedbackModalTitle">
+        <div class="modal-card beta-modal-card">
+            <div class="modal-header">
+                <div>
+                    <div class="beta-modal-title-row">
+                        <span class="beta-modal-badge">Beta</span>
+                        <h3 id="betaFeedbackModalTitle" class="modal-title" style="margin: 0;">Share Beta Feedback</h3>
+                    </div>
+                </div>
+                <button type="button" class="modal-close" onclick="closeModal('betaFeedbackModal')" aria-label="Close">
+                    <svg class="ui-icon" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <div class="beta-modal-intro">
+                Sonderring is in early beta with friends—features and layouts are actively evolving. All of your data is secure, but there may be some errors. If you have any feedback, I would love to know!
+            </div>
+
+            <form id="betaFeedbackForm"
+                  method="POST"
+                  action="{% url 'core:submit_beta_feedback' %}"
+                  class="modal-form"
+                  onsubmit="return submitBetaFeedbackForm(event)">
+                {% csrf_token %}
+                <input type="hidden" id="betaFeedbackPageUrl" name="page_url" value="">
+
+                <div id="betaFeedbackError" class="beta-feedback-error" style="display: none;" role="alert"></div>
+
+                <div class="form-group">
+                    <label class="form-label">What kind of feedback?</label>
+                    <div class="beta-category-group" role="radiogroup" aria-label="Feedback category">
+                        <label class="beta-category-option">
+                            <input type="radio" name="category" value="BUG" checked>
+                            <span class="beta-category-pill">Bug</span>
+                        </label>
+                        <label class="beta-category-option">
+                            <input type="radio" name="category" value="IDEA">
+                            <span class="beta-category-pill">Idea</span>
+                        </label>
+                        <label class="beta-category-option">
+                            <input type="radio" name="category" value="GENERAL">
+                            <span class="beta-category-pill">General</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="betaFeedbackMessage" class="form-label">Your Feedback <span class="required">*</span></label>
+                    <textarea id="betaFeedbackMessage"
+                              name="message"
+                              class="form-control"
+                              rows="4"
+                              maxlength="4000"
+                              placeholder="Tell me what happened, what felt confusing, or an idea you'd love to see..."
+                              required></textarea>
+                </div>
+
+                {% if not current_user %}
+                <div class="form-group">
+                    <label for="betaFeedbackSenderName" class="form-label">Your Name <span class="cp-optional-tag">(optional)</span></label>
+                    <input type="text"
+                           id="betaFeedbackSenderName"
+                           name="sender_name"
+                           class="form-control"
+                           maxlength="120"
+                           placeholder="So I know who sent this">
+                </div>
+                {% endif %}
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('betaFeedbackModal')">Cancel</button>
+                    <button type="submit" id="betaFeedbackSubmitBtn" class="btn-beta-navy">Send Feedback</button>
+                </div>
+            </form>
+
+            <div id="betaFeedbackSuccess" class="beta-feedback-success" style="display: none;">
+                <div class="beta-success-icon" aria-hidden="true">
+                    <svg class="ui-icon ui-icon-lg" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                </div>
+                <h4>Thank you!</h4>
+                <p>Your feedback has been sent. Really appreciate you helping shape Sonderring!</p>
+                <div class="beta-success-actions">
+                    <button type="button" class="btn btn-secondary" onclick="resetBetaFeedbackForm()">Send Another</button>
+                    <button type="button" class="btn-beta-navy" onclick="closeModal('betaFeedbackModal')">Done</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Global JavaScript for Modals, Drawers & Interactive Actions -->
     <script>
+        function showToastNotice(msg, isError) {
+            let toast = document.getElementById('sonderringToast');
+            if (!toast) {
+                toast = document.createElement('div');
+                toast.id = 'sonderringToast';
+                toast.className = 'toast-floating';
+                document.body.appendChild(toast);
+            }
+            toast.textContent = msg;
+            toast.style.background = isError ? 'var(--danger)' : 'var(--text-main)';
+            toast.classList.add('visible');
+            clearTimeout(toast._hideTimer);
+            toast._hideTimer = setTimeout(() => {
+                toast.classList.remove('visible');
+            }, 3200);
+        }
+
+        function showInlineFormError(container, msg) {
+            if (!container) {
+                showToastNotice(msg, true);
+                return;
+            }
+            let errBox = container.querySelector('.inline-validation-error');
+            if (!errBox) {
+                errBox = document.createElement('div');
+                errBox.className = 'inline-validation-error';
+                const footer = container.querySelector('.modal-footer');
+                if (footer && footer.parentNode) {
+                    footer.parentNode.insertBefore(errBox, footer);
+                } else {
+                    container.appendChild(errBox);
+                }
+            }
+            errBox.textContent = msg;
+            errBox.style.display = 'block';
+            showToastNotice(msg, true);
+        }
+
+        function clearInlineFormError(container) {
+            if (!container) return;
+            const errBox = container.querySelector('.inline-validation-error');
+            if (errBox) errBox.style.display = 'none';
+        }
+
         function openModal(id) {
             const modal = document.getElementById(id);
             if (modal) {
@@ -383,24 +548,20 @@
                 }
                 modal.classList.add('active');
                 document.body.style.overflow = 'hidden';
+                clearInlineFormError(modal);
 
-                // Reset item modal steps if it has status-question step
+                // Sync single-step segmented status controls if present
+                const statusInput = modal.querySelector('[name="status"]');
+                if (statusInput && statusInput.value) {
+                    selectItemStatus(modal, statusInput.value, false);
+                }
+
+                // Legacy 2-step fallback if any template still has .item-status-step
                 const statusStep = modal.querySelector('.item-status-step');
                 const formStep = modal.querySelector('.item-form-step');
                 if (statusStep && formStep) {
-                    statusStep.style.display = 'block';
-                    formStep.style.display = 'none';
-
-                    const statusInput = modal.querySelector('[name="status"]');
-                    if (id.startsWith('edit')) {
-                        // In edit modal, sync active status card with current value of status input
-                        if (statusInput && statusInput.value && typeof selectItemStatus === 'function') {
-                            selectItemStatus(modal, statusInput.value, false);
-                        }
-                    } else {
-                        // In add modal, clear active card selection so user is prompted to answer question
-                        modal.querySelectorAll('.status-choice-card').forEach(c => c.classList.remove('active'));
-                    }
+                    statusStep.style.display = 'none';
+                    formStep.style.display = 'block';
                 }
 
                 if (window.initAllDateConstraints) {
@@ -408,6 +569,11 @@
                 }
                 if (id === 'addStayModal' && typeof updateStayConfirmationCode === 'function') {
                     updateStayConfirmationCode(modal);
+                }
+
+                const firstInput = modal.querySelector('input[type="text"]:not([type="hidden"]):not([readonly]), select');
+                if (firstInput) {
+                    setTimeout(() => firstInput.focus(), 80);
                 }
             }
         }
@@ -417,19 +583,11 @@
             if (modal) {
                 modal.classList.remove('active');
                 document.body.style.overflow = 'auto';
-
-                // Reset back to status step for next time
-                const statusStep = modal.querySelector('.item-status-step');
-                const formStep = modal.querySelector('.item-form-step');
-                if (statusStep && formStep) {
-                    statusStep.style.display = 'block';
-                    formStep.style.display = 'none';
-                }
+                clearInlineFormError(modal);
             }
         }
 
         function selectItemStatus(modalId, status, autoAdvance) {
-            if (autoAdvance === undefined) autoAdvance = true;
             const modal = typeof modalId === 'string' ? document.getElementById(modalId) : modalId;
             if (!modal) return;
 
@@ -439,46 +597,23 @@
                 statusInput.dispatchEvent(new Event('change', { bubbles: true }));
             }
 
-            // Update active state on choice cards in status question step
-            const choiceCards = modal.querySelectorAll('.status-choice-card');
-            choiceCards.forEach(card => {
-                const cardStatus = card.getAttribute('data-status');
-                if (cardStatus === status) {
-                    card.classList.add('active');
-                } else {
-                    card.classList.remove('active');
+            // Update active state on segmented buttons & legacy choice cards
+            modal.querySelectorAll('.status-segment-btn, .status-choice-card').forEach(btn => {
+                const btnStatus = btn.getAttribute('data-status');
+                btn.classList.toggle('active', btnStatus === status);
+                if (btn.hasAttribute('aria-pressed')) {
+                    btn.setAttribute('aria-pressed', btnStatus === status ? 'true' : 'false');
                 }
             });
 
-            // Update flow bar badge & text
-            const flowBadge = modal.querySelector('.status-flow-badge');
-            const flowVal = modal.querySelector('.status-flow-val');
-            const statusText = status === 'CONFIRMED' ? 'Confirmed' : (status === 'COMPLETE' ? 'Complete' : 'Idea');
-            const badgeClass = status === 'CONFIRMED' ? 'status-badge-confirmed' : (status === 'COMPLETE' ? 'status-badge-complete' : 'status-badge-idea');
-
-            if (flowBadge) {
-                flowBadge.textContent = statusText;
-                flowBadge.className = 'status-choice-badge ' + badgeClass + ' status-flow-badge';
-            }
-            if (flowVal) {
-                flowVal.textContent = statusText;
-            }
-
-            // Update current status pill in modal header if present
-            const statusPill = modal.querySelector('.current-status-pill');
-            if (statusPill) {
-                statusPill.textContent = statusText;
-                statusPill.className = 'status-pill status-' + status.toLowerCase() + ' current-status-pill';
-            }
-
-            // Update submit button text if this is an add modal
+            // Update submit button text for Add drawers
             const submitBtn = modal.querySelector('button[type="submit"]');
-            if (submitBtn && (!modal.id || !modal.id.startsWith('edit'))) {
+            if (submitBtn && modal.id && !modal.id.startsWith('edit')) {
                 let actionWord = 'Item';
-                if (modal.id && modal.id.includes('Stay')) actionWord = 'Stay';
-                else if (modal.id && (modal.id.includes('Move') || modal.id.includes('Nav'))) actionWord = 'Move';
-                else if (modal.id && (modal.id.includes('Taste') || modal.id.includes('Rec'))) actionWord = status === 'CONFIRMED' ? 'Reservation' : 'Taste';
-                else if (modal.id && (modal.id.includes('Play') || modal.id.includes('Do'))) actionWord = 'Activity';
+                if (modal.id.includes('Stay')) actionWord = 'Stay';
+                else if (modal.id.includes('Move') || modal.id.includes('Nav')) actionWord = 'Move';
+                else if (modal.id.includes('Taste') || modal.id.includes('Rec')) actionWord = status === 'CONFIRMED' ? 'Reservation' : 'Taste';
+                else if (modal.id.includes('Play') || modal.id.includes('Do')) actionWord = 'Activity';
 
                 if (status === 'CONFIRMED') {
                     submitBtn.textContent = 'Save Confirmed ' + actionWord;
@@ -488,50 +623,24 @@
                     submitBtn.textContent = 'Save ' + actionWord + ' Idea';
                 }
             }
-
-            // If autoAdvance is true, transition to the form step
-            if (autoAdvance) {
-                const statusStep = modal.querySelector('.item-status-step');
-                const formStep = modal.querySelector('.item-form-step');
-                if (statusStep && formStep) {
-                    statusStep.style.display = 'none';
-                    formStep.style.display = 'block';
-                    const firstInput = formStep.querySelector('input[type="text"]:not([type="hidden"]), select');
-                    if (firstInput) {
-                        setTimeout(() => firstInput.focus(), 50);
-                    }
-                }
-            }
         }
 
         function backToStatusStep(modalId) {
+            // Kept for backward compatibility; single-step drawer keeps segmented control visible at top
             const modal = typeof modalId === 'string' ? document.getElementById(modalId) : modalId;
-            if (!modal) return;
-            const statusStep = modal.querySelector('.item-status-step');
-            const formStep = modal.querySelector('.item-form-step');
-            if (statusStep && formStep) {
-                statusStep.style.display = 'block';
-                formStep.style.display = 'none';
-            }
+            const track = modal ? modal.querySelector('.status-segmented-track') : null;
+            if (track) track.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         }
 
         function continueToFormStep(modalId) {
             const modal = typeof modalId === 'string' ? document.getElementById(modalId) : modalId;
             if (!modal) return;
-            const statusStep = modal.querySelector('.item-status-step');
-            const formStep = modal.querySelector('.item-form-step');
-            if (statusStep && formStep) {
-                statusStep.style.display = 'none';
-                formStep.style.display = 'block';
-                const firstInput = formStep.querySelector('input[type="text"]:not([type="hidden"]), select');
-                if (firstInput) {
-                    setTimeout(() => firstInput.focus(), 50);
-                }
-            }
+            const firstInput = modal.querySelector('input[type="text"]:not([type="hidden"]), select');
+            if (firstInput) firstInput.focus();
         }
 
         function closeAllDropdowns() {
-            document.querySelectorAll('.user-dropdown-menu, .tripspaces-dropdown-menu, .add-element-dropdown-menu').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('.user-dropdown-menu, .tripspaces-dropdown-menu, .add-element-dropdown-menu, .share-popover-menu, .overflow-popover-menu').forEach(el => el.classList.remove('active'));
         }
 
         function toggleDropdown(id) {
@@ -558,6 +667,7 @@
         function setupDateRangePair(startEl, endEl, alertMsg) {
             if (!startEl || !endEl || startEl._dateRangePairInit) return;
             startEl._dateRangePairInit = true;
+            const form = startEl.closest('form');
 
             function sync() {
                 if (startEl.value) {
@@ -570,25 +680,26 @@
                 }
             }
 
-            startEl.addEventListener('change', sync);
+            startEl.addEventListener('change', () => { clearInlineFormError(form); sync(); });
             startEl.addEventListener('input', sync);
             endEl.addEventListener('focus', sync);
             endEl.addEventListener('click', sync);
             endEl.addEventListener('change', function() {
                 sync();
                 if (startEl.value && endEl.value && endEl.value < startEl.value) {
-                    alert(alertMsg || "End date cannot be before start date.");
+                    showInlineFormError(form, alertMsg || "End date cannot be before start date.");
                     endEl.value = '';
+                } else {
+                    clearInlineFormError(form);
                 }
             });
 
-            const form = startEl.closest('form');
             if (form && !form._dateRangeFormValidated) {
                 form._dateRangeFormValidated = true;
                 form.addEventListener('submit', function(e) {
                     if (startEl.value && endEl.value && endEl.value < startEl.value) {
                         e.preventDefault();
-                        alert(alertMsg || "End date cannot be before start date.");
+                        showInlineFormError(form, alertMsg || "End date cannot be before start date.");
                         endEl.focus();
                         return false;
                     }
@@ -601,6 +712,7 @@
         function setupDateTimeRangePair(startEl, endEl, alertMsg) {
             if (!startEl || !endEl || startEl._dtRangePairInit) return;
             startEl._dtRangePairInit = true;
+            const form = startEl.closest('form');
 
             function sync() {
                 if (startEl.value) {
@@ -613,25 +725,26 @@
                 }
             }
 
-            startEl.addEventListener('change', sync);
+            startEl.addEventListener('change', () => { clearInlineFormError(form); sync(); });
             startEl.addEventListener('input', sync);
             endEl.addEventListener('focus', sync);
             endEl.addEventListener('click', sync);
             endEl.addEventListener('change', function() {
                 sync();
                 if (startEl.value && endEl.value && endEl.value < startEl.value) {
-                    alert(alertMsg || "End date/time cannot be before start date/time.");
+                    showInlineFormError(form, alertMsg || "End date/time cannot be before start date/time.");
                     endEl.value = '';
+                } else {
+                    clearInlineFormError(form);
                 }
             });
 
-            const form = startEl.closest('form');
             if (form && !form._dtRangeFormValidated) {
                 form._dtRangeFormValidated = true;
                 form.addEventListener('submit', function(e) {
                     if (startEl.value && endEl.value && endEl.value < startEl.value) {
                         e.preventDefault();
-                        alert(alertMsg || "End date/time cannot be before start date/time.");
+                        showInlineFormError(form, alertMsg || "End date/time cannot be before start date/time.");
                         endEl.focus();
                         return false;
                     }
@@ -687,30 +800,19 @@
                 container.querySelectorAll('.stay-date-required').forEach(el => {
                     el.style.display = isConfirmed ? 'inline' : 'none';
                 });
-                if (isConfirmed && ciDate.offsetParent === null) {
-                    const optContent = container.querySelector('#stayMoreOptionsContent, [id^="editStayMoreOptionsContent_"]');
-                    if (optContent && optContent.style.display === 'none') {
-                        if (typeof toggleStayMoreOptions === 'function' && optContent.id === 'stayMoreOptionsContent') {
-                            toggleStayMoreOptions();
-                        } else if (typeof toggleEditStayMoreOptions === 'function' && optContent.id.startsWith('editStayMoreOptionsContent_')) {
-                            const sid = optContent.id.replace('editStayMoreOptionsContent_', '');
-                            toggleEditStayMoreOptions(sid);
-                        } else {
-                            optContent.style.display = 'block';
-                        }
-                    }
-                }
             }
 
-            ciDate.addEventListener('change', syncStayConstraints);
+            ciDate.addEventListener('change', () => { clearInlineFormError(form); syncStayConstraints(); });
             ciDate.addEventListener('input', syncStayConstraints);
             coDate.addEventListener('focus', syncStayConstraints);
             coDate.addEventListener('click', syncStayConstraints);
             coDate.addEventListener('change', function() {
                 syncStayConstraints();
                 if (ciDate.value && coDate.value && coDate.value < ciDate.value) {
-                    alert("Check-out date cannot be before check-in date.");
+                    showInlineFormError(form, "Check-out date cannot be before check-in date.");
                     coDate.value = '';
+                } else {
+                    clearInlineFormError(form);
                 }
             });
 
@@ -724,7 +826,7 @@
                 coTime.addEventListener('change', function() {
                     syncStayConstraints();
                     if (ciDate.value && coDate.value && ciDate.value === coDate.value && ciTime && ciTime.value && coTime.value && coTime.value < ciTime.value) {
-                        alert("Check-out time cannot be before check-in time on the same date.");
+                        showInlineFormError(form, "Check-out time cannot be before check-in time on the same date.");
                         coTime.value = '';
                     }
                 });
@@ -748,7 +850,7 @@
                     if (statusSelect && (statusSelect.value === 'CONFIRMED' || statusSelect.value === 'COMPLETE')) {
                         if (!ciDate.value || !coDate.value) {
                             e.preventDefault();
-                            alert("Confirmed stays require both a start date (check-in) and end date (check-out).");
+                            showInlineFormError(form, "Confirmed stays require both a start date (check-in) and end date (check-out).");
                             if (!ciDate.value) ciDate.focus();
                             else coDate.focus();
                             return false;
@@ -757,14 +859,14 @@
                     if (ciDate.value && coDate.value) {
                         if (coDate.value < ciDate.value) {
                             e.preventDefault();
-                            alert("Check-out date cannot be before check-in date.");
+                            showInlineFormError(form, "Check-out date cannot be before check-in date.");
                             coDate.focus();
                             return false;
                         }
                         if (ciDate.value === coDate.value && ciTime && coTime && ciTime.value && coTime.value) {
                             if (coTime.value < ciTime.value) {
                                 e.preventDefault();
-                                alert("Check-out time cannot be before check-in time on the same date.");
+                                showInlineFormError(form, "Check-out time cannot be before check-in time on the same date.");
                                 coTime.focus();
                                 return false;
                             }
@@ -793,29 +895,6 @@
                 container.querySelectorAll(`.${elementType}-date-required`).forEach(el => {
                     el.style.display = isConfirmed ? 'inline' : 'none';
                 });
-                if (isConfirmed && dateInput.offsetParent === null) {
-                    const optContent = container.querySelector('#moveMoreOptionsContent, [id^="editMoveMoreOptionsContent_"], #tasteMoreOptionsContent, [id^="editTasteMoreOptionsContent_"], #playMoreOptionsContent, [id^="editPlayMoreOptionsContent_"]');
-                    if (optContent && optContent.style.display === 'none') {
-                        if (typeof toggleMoveMoreOptions === 'function' && optContent.id === 'moveMoreOptionsContent') {
-                            toggleMoveMoreOptions();
-                        } else if (typeof toggleEditMoveMoreOptions === 'function' && optContent.id.startsWith('editMoveMoreOptionsContent_')) {
-                            const mid = optContent.id.replace('editMoveMoreOptionsContent_', '');
-                            toggleEditMoveMoreOptions(mid);
-                        } else if (typeof toggleTasteMoreOptions === 'function' && optContent.id === 'tasteMoreOptionsContent') {
-                            toggleTasteMoreOptions();
-                        } else if (typeof toggleEditTasteMoreOptions === 'function' && optContent.id.startsWith('editTasteMoreOptionsContent_')) {
-                            const tid = optContent.id.replace('editTasteMoreOptionsContent_', '');
-                            toggleEditTasteMoreOptions(tid);
-                        } else if (typeof togglePlayMoreOptions === 'function' && optContent.id === 'playMoreOptionsContent') {
-                            togglePlayMoreOptions();
-                        } else if (typeof toggleEditPlayMoreOptions === 'function' && optContent.id.startsWith('editPlayMoreOptionsContent_')) {
-                            const pid = optContent.id.replace('editPlayMoreOptionsContent_', '');
-                            toggleEditPlayMoreOptions(pid);
-                        } else {
-                            optContent.style.display = 'block';
-                        }
-                    }
-                }
             }
 
             if (statusSelect) {
@@ -828,11 +907,7 @@
                     if (statusSelect && (statusSelect.value === 'CONFIRMED' || statusSelect.value === 'COMPLETE')) {
                         if (!dateInput.value) {
                             e.preventDefault();
-                            alert(alertMsg || `Confirmed ${elementType}s require a date.`);
-                            const optContent = container.querySelector('#tasteMoreOptionsContent, [id^="editTasteMoreOptionsContent_"], #playMoreOptionsContent, [id^="editPlayMoreOptionsContent_"]');
-                            if (optContent && optContent.style.display === 'none') {
-                                optContent.style.display = 'block';
-                            }
+                            showInlineFormError(form, alertMsg || `Confirmed ${elementType}s require a date.`);
                             dateInput.focus();
                             return false;
                         }
@@ -844,7 +919,6 @@
         function initAllDateConstraints(scope) {
             const root = scope || document;
 
-            // 1. Trip date ranges
             const tripStarts = root.querySelectorAll('input[name="start_date"]');
             tripStarts.forEach(startInput => {
                 const form = startInput.closest('form') || root;
@@ -854,29 +928,24 @@
                 }
             });
 
-            // 2. Stays (Only Stays have start and end dates)
             const stayCiDates = root.querySelectorAll('input[name="check_in_date"]');
             stayCiDates.forEach(ciDate => {
                 const container = ciDate.closest('.modal-backdrop') || ciDate.closest('form') || root;
                 setupStayDateSync(container);
             });
 
-            // 3. Moves (single date, required if confirmed)
             root.querySelectorAll('.modal-backdrop#addMoveModal, [id^="editMoveModal_"], .modal-backdrop#addNavModal, [id^="editNavModal_"]').forEach(container => {
                 setupSingleDateElementSync(container, 'move', 'Confirmed moves require a date.');
             });
 
-            // 4. Tastes (single date, required if confirmed)
             root.querySelectorAll('.modal-backdrop#addTasteModal, [id^="editTasteModal_"], .modal-backdrop#addRecModal, [id^="editRecModal_"]').forEach(container => {
                 setupSingleDateElementSync(container, 'taste', 'Confirmed food & drink reservations require a date.');
             });
 
-            // 5. Plays (single date, required if confirmed)
             root.querySelectorAll('.modal-backdrop#addPlayModal, [id^="editPlayModal_"], .modal-backdrop#addDoModal, [id^="editDoModal_"]').forEach(container => {
                 setupSingleDateElementSync(container, 'play', 'Confirmed activities require a date.');
             });
 
-            // Fallback for legacy dual-input forms if both inputs exist
             const navDepts = root.querySelectorAll('input[name="departure_time"]');
             navDepts.forEach(deptInput => {
                 const form = deptInput.closest('form') || root;
@@ -910,17 +979,29 @@
             if (!e.target.closest('.add-element-dropdown-wrapper')) {
                 document.querySelectorAll('.add-element-dropdown-menu').forEach(el => el.classList.remove('active'));
             }
+            if (!e.target.closest('.share-popover-wrapper')) {
+                document.querySelectorAll('.share-popover-menu').forEach(el => el.classList.remove('active'));
+            }
+            if (!e.target.closest('.overflow-popover-wrapper')) {
+                document.querySelectorAll('.overflow-popover-menu').forEach(el => el.classList.remove('active'));
+            }
         });
 
-        // Close on backdrop click
-        window.onclick = function(event) {
+        // Close modal/drawer on backdrop click or Escape key
+        window.addEventListener('click', function(event) {
             if (event.target.classList.contains('modal-backdrop')) {
                 event.target.classList.remove('active');
                 document.body.style.overflow = 'auto';
             }
-        };
+        });
+        window.addEventListener('keydown', function(event) {
+            if (event.key === 'Escape') {
+                document.querySelectorAll('.modal-backdrop.active').forEach(m => m.classList.remove('active'));
+                closeAllDropdowns();
+                document.body.style.overflow = 'auto';
+            }
+        });
 
-        // CSRF Token helper for fetch requests
         function getCookie(name) {
             let cookieValue = null;
             if (document.cookie && document.cookie !== '') {
@@ -936,7 +1017,6 @@
             return cookieValue;
         }
 
-        // Navigates to a trip workspace URL, unless the user clicked an interactive control (status select, button, etc.)
         function goToTrip(event, url) {
             if (event.target.closest('.trip-status-select, .trip-status-form, .inline-status-form, select, button, input, a')) {
                 return;
@@ -944,17 +1024,16 @@
             window.location.href = url;
         }
 
-        // AJAX Update Trip Status without redirecting to individual tripspace
         async function updateTripStatus(selectElement, tripId) {
             const newStatus = selectElement.value;
             const oldStatus = selectElement.dataset.currentStatus || '';
             const csrftoken = getCookie('csrftoken') || (selectElement.form ? selectElement.form.querySelector('input[name="csrfmiddlewaretoken"]')?.value : '');
-            
+
             selectElement.disabled = true;
             try {
                 const bodyParams = new URLSearchParams();
                 bodyParams.append('status', newStatus);
-                
+
                 const response = await fetch(`/trips/${tripId}/status/`, {
                     method: 'POST',
                     headers: {
@@ -964,39 +1043,34 @@
                     },
                     body: bodyParams.toString()
                 });
-                
+
                 if (response.ok) {
                     const data = await response.json();
                     if (data.success) {
                         const wasPast = (oldStatus.toUpperCase() === 'PAST');
                         const isPast = (data.new_status.toUpperCase() === 'PAST');
-                        
-                        // If moving between Active (Current/Upcoming) and Past, reload so the trip moves to the correct section and counters update
                         if (wasPast !== isPast) {
                             window.location.reload();
                             return;
                         }
-                        
-                        // Otherwise update status pill styling in-place without page reload
                         selectElement.className = `status-pill status-${data.new_status.toLowerCase()} trip-status-select`;
                         selectElement.dataset.currentStatus = data.new_status;
 
-                        // Synchronize any matching status pills on page (e.g. navbar dropdown)
                         const matchingPills = document.querySelectorAll(`.status-pill-trip-${tripId}`);
                         matchingPills.forEach(p => {
                             p.className = `status-pill status-${data.new_status.toLowerCase()} status-pill-trip-${tripId}`;
                             p.textContent = data.status_display;
                         });
+                        showToastNotice(`Trip marked as ${data.status_display}`);
                     } else {
-                        alert(data.error || 'Failed to update trip status');
+                        showToastNotice(data.error || 'Could not update trip status.', true);
                         selectElement.value = oldStatus;
                     }
                 } else {
-                    // Fall back to standard form submit
                     if (selectElement.form) {
                         selectElement.form.submit();
                     } else {
-                        alert('Failed to update trip status');
+                        showToastNotice('Could not update trip status.', true);
                         selectElement.value = oldStatus;
                     }
                 }
@@ -1012,12 +1086,14 @@
             }
         }
 
-        // AJAX Cycle/Update Item Status (Idea -> Confirmed -> Complete -> Idea)
-        async function toggleItemStatus(itemType, itemId, buttonElement, explicitStatus) {
+        async function toggleItemStatus(itemType, itemId, controlElement, explicitStatus) {
             const csrftoken = getCookie('csrftoken');
             const bodyParams = new URLSearchParams();
             if (explicitStatus) {
                 bodyParams.append('status', explicitStatus);
+            }
+            if (controlElement && controlElement.tagName === 'SELECT') {
+                controlElement.disabled = true;
             }
             try {
                 const response = await fetch(`/items/${itemType}/${itemId}/toggle-status/`, {
@@ -1031,34 +1107,64 @@
                 });
                 const data = await response.json();
                 if (data.success) {
+                    const newStatusLower = data.new_status.toLowerCase();
                     const badges = document.querySelectorAll(`.status-badge-${itemType}-${itemId}`);
                     badges.forEach(badge => {
-                        badge.className = `status-pill status-${data.new_status.toLowerCase()} status-badge-${itemType}-${itemId}`;
-                        badge.textContent = data.status_display;
-                        const timelineEntry = badge.closest('.timeline-entry');
+                        if (badge.tagName === 'SELECT') {
+                            badge.value = data.new_status;
+                            badge.className = `status-pill status-${newStatusLower} trip-status-select status-badge-${itemType}-${itemId}`;
+                        } else {
+                            badge.className = `status-pill status-${newStatusLower} status-badge-${itemType}-${itemId}`;
+                            badge.textContent = data.status_display;
+                        }
+                        const card = badge.closest('.item-card');
+                        if (card) {
+                            card.classList.toggle('is-idea-card', data.new_status === 'IDEA');
+                        }
+                        const timelineEntry = badge.closest('.timeline-entry, .itinerary-row');
                         if (timelineEntry) {
                             timelineEntry.dataset.status = data.new_status;
                         }
                     });
-                    if (buttonElement) {
-                        buttonElement.classList.toggle('btn-confirmed', data.new_status === 'CONFIRMED');
-                        buttonElement.classList.toggle('btn-complete', data.new_status === 'COMPLETE');
-                        const nextHint = data.new_status === 'IDEA' ? 'Confirmed' : (data.new_status === 'CONFIRMED' ? 'Complete' : 'Idea');
-                        buttonElement.title = `Status: ${data.status_display} (Click to switch to ${nextHint})`;
-                    }
+
                     const confirmedCounter = document.getElementById('metricConfirmedCount');
                     const ideaCounter = document.getElementById('metricIdeaCount');
                     const completeCounter = document.getElementById('metricCompleteCount');
                     if (confirmedCounter && data.confirmed_count !== undefined) confirmedCounter.textContent = data.confirmed_count;
                     if (ideaCounter && data.idea_count !== undefined) ideaCounter.textContent = data.idea_count;
                     if (completeCounter && data.complete_count !== undefined) completeCounter.textContent = data.complete_count;
+                    showToastNotice(`Marked as ${data.status_display}`);
+                } else {
+                    showToastNotice(data.error || 'Could not update status.', true);
                 }
             } catch (err) {
                 console.error("Failed to toggle status:", err);
+                showToastNotice('Could not update status.', true);
+            } finally {
+                if (controlElement && controlElement.tagName === 'SELECT') {
+                    controlElement.disabled = false;
+                }
             }
         }
 
-        // AJAX Reveal Encrypted Confirmation Code (XSS-safe DOM rendering)
+        function copyTextToClipboard(text, label) {
+            if (!text) return;
+            const onDone = () => showToastNotice(label || 'Copied to clipboard');
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).then(onDone).catch(() => {
+                    const ta = document.createElement('textarea');
+                    ta.value = text;
+                    ta.style.position = 'fixed';
+                    ta.style.left = '-9999px';
+                    document.body.appendChild(ta);
+                    ta.select();
+                    try { document.execCommand('copy'); } catch (e) {}
+                    document.body.removeChild(ta);
+                    onDone();
+                });
+            }
+        }
+
         async function revealCode(itemType, itemId, containerElement) {
             try {
                 containerElement.textContent = 'Decrypting...';
@@ -1077,18 +1183,19 @@
                     copyBtn.className = 'btn-copy';
                     copyBtn.textContent = 'Copy';
                     copyBtn.addEventListener('click', function() {
-                        navigator.clipboard.writeText(data.code);
-                        copyBtn.textContent = 'Copied!';
+                        copyTextToClipboard(data.code, 'Confirmation code copied');
+                        copyBtn.textContent = 'Copied';
+                        setTimeout(() => { copyBtn.textContent = 'Copy'; }, 2000);
                     });
 
                     wrapper.appendChild(codeEl);
                     wrapper.appendChild(copyBtn);
                     containerElement.appendChild(wrapper);
                 } else {
-                    containerElement.textContent = data.error || 'None Set';
+                    containerElement.textContent = data.error || 'None set';
                 }
             } catch (err) {
-                containerElement.textContent = 'Decryption Error';
+                containerElement.textContent = 'Decryption error';
             }
         }
         // ==========================================
@@ -1395,6 +1502,110 @@
                 }
             }
             return true;
+        }
+
+        function resetBetaFeedbackForm() {
+            const form = document.getElementById('betaFeedbackForm');
+            const successEl = document.getElementById('betaFeedbackSuccess');
+            const errorEl = document.getElementById('betaFeedbackError');
+            const submitBtn = document.getElementById('betaFeedbackSubmitBtn');
+            const pageUrlInput = document.getElementById('betaFeedbackPageUrl');
+            if (form) {
+                form.reset();
+                form.style.display = 'block';
+            }
+            if (successEl) successEl.style.display = 'none';
+            if (errorEl) {
+                errorEl.textContent = '';
+                errorEl.style.display = 'none';
+            }
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Send Feedback';
+            }
+            if (pageUrlInput) {
+                pageUrlInput.value = window.location.href;
+            }
+        }
+
+        function openBetaFeedbackModal() {
+            resetBetaFeedbackForm();
+            openModal('betaFeedbackModal');
+            const msgInput = document.getElementById('betaFeedbackMessage');
+            if (msgInput) {
+                setTimeout(() => msgInput.focus(), 60);
+            }
+        }
+
+        async function submitBetaFeedbackForm(e) {
+            e.preventDefault();
+            const form = e.target;
+            const errorEl = document.getElementById('betaFeedbackError');
+            const successEl = document.getElementById('betaFeedbackSuccess');
+            const submitBtn = document.getElementById('betaFeedbackSubmitBtn');
+            const pageUrlInput = document.getElementById('betaFeedbackPageUrl');
+
+            if (pageUrlInput && !pageUrlInput.value) {
+                pageUrlInput.value = window.location.href;
+            }
+            if (errorEl) {
+                errorEl.textContent = '';
+                errorEl.style.display = 'none';
+            }
+
+            const msgInput = document.getElementById('betaFeedbackMessage');
+            if (!msgInput || !msgInput.value.trim()) {
+                if (errorEl) {
+                    errorEl.textContent = 'Please enter your feedback before sending.';
+                    errorEl.style.display = 'block';
+                }
+                if (msgInput) msgInput.focus();
+                return false;
+            }
+
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.textContent = 'Sending...';
+            }
+
+            try {
+                const resp = await fetch(form.action, {
+                    method: 'POST',
+                    body: new FormData(form),
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'Accept': 'application/json'
+                    },
+                    credentials: 'same-origin'
+                });
+                const data = await resp.json().catch(() => ({}));
+                if (resp.ok && data.success) {
+                    form.style.display = 'none';
+                    if (successEl) successEl.style.display = 'block';
+                    if (typeof showToastNotice === 'function') {
+                        showToastNotice('Feedback sent — thank you!');
+                    }
+                } else {
+                    if (errorEl) {
+                        errorEl.textContent = data.error || 'Could not send feedback right now. Please try again.';
+                        errorEl.style.display = 'block';
+                    }
+                    if (submitBtn) {
+                        submitBtn.disabled = false;
+                        submitBtn.textContent = 'Send Feedback';
+                    }
+                }
+            } catch (err) {
+                if (errorEl) {
+                    errorEl.textContent = 'Network error while sending feedback. Please try again.';
+                    errorEl.style.display = 'block';
+                }
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'Send Feedback';
+                }
+            }
+            return false;
         }
 
         document.addEventListener('DOMContentLoaded', function() {
