@@ -1,0 +1,62 @@
+<div class="itinerary-row timeline-entry timeline-status-{{ item.status }}" data-status="{{ item.status }}" data-search="{{ item.title|lower }} {{ item.location|default:''|lower }} {{ item.subtitle|default:''|lower }}">
+    <div class="itinerary-row-left">
+        <span class="itinerary-dim-dot dot-{{ item.type }}"></span>
+        <span class="itinerary-icon-chip icon-chip-{{ item.type }}">
+            {% if item.type == 'move' or item.type == 'nav' %}
+            <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>
+            {% elif item.type == 'stay' %}
+            <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><path d="M2 4v16"/><path d="M2 8h18a2 2 0 0 1 2 2v10"/><path d="M2 17h20"/><path d="M6 8v9"/></svg>
+            {% elif item.type == 'taste' %}
+            <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3zm0 0v7"/></svg>
+            {% else %}
+            <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+            {% endif %}
+        </span>
+        <div class="itinerary-row-main">
+            <h3 class="itinerary-row-title">{{ item.title }}</h3>
+            <div class="itinerary-row-meta">
+                {% if item.has_time %}
+                <span>{{ item.timestamp|date:"g:i A" }}</span>
+                {% elif item.type == 'stay' and item.timestamp and item.end_timestamp %}
+                <span>Check-in · {{ item.timestamp|date:"M j" }} → {{ item.end_timestamp|date:"M j" }}</span>
+                {% endif %}
+                {% if item.location %}
+                <span>{% if item.has_time or item.type == 'stay' and item.end_timestamp %}· {% endif %}{{ item.location }}</span>
+                <button type="button" class="btn-card-action" style="width:22px; height:22px;" onclick="copyTextToClipboard('{{ item.location|escapejs }}', 'Location copied')" title="Copy location" aria-label="Copy location">
+                    <svg class="ui-icon" style="width:12px; height:12px;" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                </button>
+                {% endif %}
+                {% if item.price %}
+                <span>· ${{ item.price|floatformat:2 }}</span>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="itinerary-row-right">
+        {% if item.has_code %}
+        <div class="code-box-container">
+            <svg class="ui-icon ui-icon-sm" style="color:var(--text-muted);" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <button type="button" class="btn-copy" onclick="revealCode('{{ item.type }}', '{{ item.id }}', this.parentElement)">Reveal</button>
+        </div>
+        {% endif %}
+
+        {% if can_edit or item.obj.created_by == current_user %}
+        <select class="status-pill status-{{ item.status|lower }} trip-status-select status-badge-{{ item.type }}-{{ item.id }}"
+                aria-label="Status"
+                onchange="toggleItemStatus('{{ item.type }}', '{{ item.id }}', this, this.value)">
+            <option value="IDEA" {% if item.status == 'IDEA' %}selected{% endif %}>Idea</option>
+            <option value="CONFIRMED" {% if item.status == 'CONFIRMED' %}selected{% endif %}>Confirmed</option>
+            <option value="COMPLETE" {% if item.status == 'COMPLETE' %}selected{% endif %}>Complete</option>
+        </select>
+        <button type="button" class="btn-card-action" onclick="openEditItemModal('{{ item.type }}', '{{ item.id }}')" title="Edit" aria-label="Edit">
+            <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+        </button>
+        <button type="button" class="btn-card-action btn-card-delete" onclick="openDeleteItemModal('{{ item.type }}', '{{ item.id }}')" title="Delete" aria-label="Delete">
+            <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+        </button>
+        {% else %}
+        <span class="status-pill status-{{ item.status|lower }} status-badge-{{ item.type }}-{{ item.id }}">{{ item.status|title }}</span>
+        {% endif %}
+    </div>
+</div>

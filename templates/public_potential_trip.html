@@ -26,16 +26,16 @@
 
         {% if ptrip.location or ptrip.formatted_dates %}
         <div class="poll-meta-chips">
-            {% if ptrip.location %}<span class="ptrip-meta-pill">📍 {{ ptrip.location }}</span>{% endif %}
-            {% if ptrip.formatted_dates %}<span class="ptrip-meta-pill">📅 {{ ptrip.formatted_dates }}</span>{% endif %}
+            {% if ptrip.location %}<span class="ptrip-meta-pill">{{ ptrip.location }}</span>{% endif %}
+            {% if ptrip.formatted_dates %}<span class="ptrip-meta-pill">{{ ptrip.formatted_dates }}</span>{% endif %}
         </div>
         {% endif %}
 
         {% if not poll %}
         {% if cost_per_night_fmt or total_cost_fmt or ptrip.additional_notes %}
         <div class="poll-meta-chips">
-            {% if cost_per_night_fmt %}<span class="ptrip-cost-chip">🌙 {{ cost_per_night_fmt }}/night</span>{% endif %}
-            {% if total_cost_fmt %}<span class="ptrip-cost-chip">💵 {{ total_cost_fmt }} total</span>{% endif %}
+            {% if cost_per_night_fmt %}<span class="ptrip-cost-chip">{{ cost_per_night_fmt }}/night</span>{% endif %}
+            {% if total_cost_fmt %}<span class="ptrip-cost-chip">{{ total_cost_fmt }} total</span>{% endif %}
             {% if ptrip.additional_notes %}<span class="poll-note-inline">{{ ptrip.additional_notes }}</span>{% endif %}
         </div>
         {% endif %}
@@ -43,20 +43,20 @@
 
         {% if ptrip.locked_date_option or ptrip.locked_place_option %}
         <div class="poll-locked-inline">
-            <strong>🔒 Confirmed:</strong>
-            {% if ptrip.locked_date_option %}<span class="ptrip-locked-pill">📅 {{ ptrip.locked_date_option.title }}</span>{% endif %}
-            {% if ptrip.locked_place_option %}<span class="ptrip-locked-pill">📍 {{ ptrip.locked_place_option.title }}</span>{% endif %}
+            <strong>Confirmed:</strong>
+            {% if ptrip.locked_date_option %}<span class="ptrip-locked-pill">{{ ptrip.locked_date_option.title }}</span>{% endif %}
+            {% if ptrip.locked_place_option %}<span class="ptrip-locked-pill">{{ ptrip.locked_place_option.title }}</span>{% endif %}
         </div>
         {% endif %}
 
         {% if ptrip.status == 'CONVERTED' %}
-        <div class="ptrip-converted-banner" style="margin-top:0.75rem; padding:0.65rem 0.85rem;">
+        <div class="ptrip-converted-banner" style="margin-top:0.75rem; padding:0.75rem 1rem; background: var(--sage-soft); border:none; border-radius:var(--radius-md); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.5rem;">
             <div>
-                <strong>🎉 This trip is official!</strong>
+                <strong style="color: var(--deep-olive);">This trip is official!</strong>
                 <span class="text-muted">Voting is now closed.</span>
             </div>
             {% if can_view_converted_trip and ptrip.converted_trip %}
-            <a href="{% url 'core:trip_workspace' ptrip.converted_trip.id %}" class="btn btn-primary btn-xs">Open TripSpace ➔</a>
+            <a href="{% url 'core:trip_workspace' ptrip.converted_trip.id %}" class="btn btn-primary btn-xs">Open TripSpace ↗</a>
             {% endif %}
         </div>
         {% elif not poll_obj.is_open %}

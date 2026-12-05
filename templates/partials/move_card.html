@@ -1,28 +1,40 @@
-<div class="item-card nav-card move-card">
+<div class="item-card nav-card move-card {% if move.status == 'IDEA' %}is-idea-card{% endif %}">
     <div class="item-card-header">
         <div class="item-card-header-top">
-            <div class="nav-mode-row">
-                <span class="mode-icon">
-                    {% if move.mode == 'Planes' or move.mode == 'Flight' %}✈️
-                    {% elif move.mode == 'Trains' or move.mode == 'Train' %}🚆
-                    {% elif move.mode == 'Car' %}🚗
-                    {% else %}🧭{% endif %}
+            <div class="nav-mode-row" style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;">
+                <span class="itinerary-icon-chip icon-chip-move" style="width:28px; height:28px;">
+                    {% if move.mode == 'Planes' or move.mode == 'Flight' %}
+                    <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>
+                    {% elif move.mode == 'Trains' or move.mode == 'Train' %}
+                    <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="16" rx="2"/><path d="M4 11h16M12 3v8M8 19l-2 3M18 22l-2-3M8 15h.01M16 15h.01"/></svg>
+                    {% elif move.mode == 'Car' %}
+                    <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg>
+                    {% else %}
+                    <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+                    {% endif %}
                 </span>
-                <span class="item-type-badge">{{ move.mode }}</span>
+                <span class="item-type-badge item-type-move">{{ move.mode }}</span>
                 {% if move.company %}
-                <span class="item-company-badge" style="font-size: 0.78rem; font-weight: 500; color: #475569; background: #f1f5f9; padding: 2px 7px; border-radius: 4px; border: 1px solid #e2e8f0; margin-left: 0.35rem;">🏢 {{ move.company }}</span>
+                <span class="item-type-badge">{{ move.company }}</span>
                 {% endif %}
             </div>
             <div class="item-header-actions">
-                <span class="status-pill status-{{ move.status|lower }} status-badge-move-{{ move.id }}">
-                    {{ move.get_status_display }}
-                </span>
                 {% if can_edit or move.created_by == current_user %}
-                <button type="button" class="btn-toggle-status" onclick="toggleItemStatus('move', '{{ move.id }}', this)" title="Cycle Status: Idea / Confirmed / Complete">
-                    ⇄
+                <select class="status-pill status-{{ move.status|lower }} trip-status-select status-badge-move-{{ move.id }}"
+                        aria-label="Move Status"
+                        onchange="toggleItemStatus('move', '{{ move.id }}', this, this.value)">
+                    <option value="IDEA" {% if move.status == 'IDEA' %}selected{% endif %}>Idea</option>
+                    <option value="CONFIRMED" {% if move.status == 'CONFIRMED' %}selected{% endif %}>Confirmed</option>
+                    <option value="COMPLETE" {% if move.status == 'COMPLETE' %}selected{% endif %}>Complete</option>
+                </select>
+                <button type="button" class="btn-card-action" onclick="openEditItemModal('move', '{{ move.id }}')" title="Edit Move" aria-label="Edit Move">
+                    <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
                 </button>
-                <button type="button" class="btn-card-action" onclick="openEditItemModal('move', '{{ move.id }}')" title="Edit Move">✏️</button>
-                <button type="button" class="btn-card-action btn-card-delete" onclick="openDeleteItemModal('move', '{{ move.id }}')" title="Delete Move">🗑️</button>
+                <button type="button" class="btn-card-action btn-card-delete" onclick="openDeleteItemModal('move', '{{ move.id }}')" title="Delete Move" aria-label="Delete Move">
+                    <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+                </button>
+                {% else %}
+                <span class="status-pill status-{{ move.status|lower }} status-badge-move-{{ move.id }}">{{ move.get_status_display }}</span>
                 {% endif %}
             </div>
         </div>
@@ -30,81 +42,51 @@
     </div>
 
     {% if move.passenger_name %}
-    <div class="passenger-tag-row">
-        <span class="passenger-icon">👤</span>
-        <span class="passenger-label">Passengers:</span>
-        <span class="passenger-names">{{ move.passenger_name }}</span>
+    <div class="item-meta-line">
+        <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <span>{{ move.passenger_name }}</span>
     </div>
     {% endif %}
 
     {% if move.origin_address or move.departure_time or move.destination_address %}
-    <div class="nav-route-box">
+    <div class="nav-route-box" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.75rem;">
         {% if move.origin_address or move.departure_time %}
-        <div class="route-point">
-            <span class="route-dot origin-dot"></span>
-            <div class="route-info">
-                <small class="route-label">Origin / Departure</small>
-                {% if move.origin_address %}<div class="route-place">{{ move.origin_address }}</div>{% endif %}
-                {% if move.departure_time %}
-                <div class="route-time">{{ move.departure_time|date:"M d, Y" }}{% if move.is_departure_time_set %} • {{ move.departure_time|date:"g:i A" }}{% endif %}</div>
-                {% endif %}
-            </div>
+        <div style="min-width:0;">
+            <small style="display:block; font-size:0.72rem; color:var(--text-muted);">Origin</small>
+            {% if move.origin_address %}<div style="font-weight:600; font-size:0.9rem;">{{ move.origin_address }}</div>{% endif %}
+            {% if move.departure_time %}
+            <div style="font-size:0.8rem; color:var(--text-muted);">{{ move.departure_time|date:"M d, Y" }}{% if move.is_departure_time_set %} · {{ move.departure_time|date:"g:i A" }}{% endif %}</div>
+            {% endif %}
         </div>
         {% endif %}
-        
+
         {% if move.origin_address or move.departure_time %}
             {% if move.destination_address %}
-            <div class="route-connector-line">
-                <span class="connector-arrow">➔</span>
-            </div>
+            <svg class="ui-icon ui-icon-sm" style="color:var(--text-light);" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
             {% endif %}
         {% endif %}
 
         {% if move.destination_address %}
-        <div class="route-point">
-            <span class="route-dot dest-dot"></span>
-            <div class="route-info">
-                <small class="route-label">Destination</small>
-                <div class="route-place">{{ move.destination_address }}</div>
-            </div>
+        <div style="min-width:0;">
+            <small style="display:block; font-size:0.72rem; color:var(--text-muted);">Destination</small>
+            <div style="font-weight:600; font-size:0.9rem;">{{ move.destination_address }}</div>
         </div>
-        {% endif %}
-    </div>
-    {% endif %}
-
-    <!-- Confidence Badges -->
-    {% if move.departure_time %}
-    <div class="confidence-row">
-        {% if move.date_confidence == 'TENTATIVE' %}
-        <span class="confidence-pill pill-warning">⚠️ Date Tentative</span>
-        {% else %}
-        <span class="confidence-pill pill-success">✓ Date Confirmed</span>
-        {% endif %}
-
-        {% if move.time_confidence == 'TENTATIVE' %}
-        <span class="confidence-pill pill-warning">⚠️ Time Tentative</span>
         {% endif %}
     </div>
     {% endif %}
 
     {% if move.flexibility_notes %}
-    <p class="item-notes"><strong>Logistics:</strong> {{ move.flexibility_notes }}</p>
+    <p class="item-notes">{{ move.flexibility_notes }}</p>
     {% endif %}
 
     {% if move.attachments.all %}
-    <div class="stay-attachments-bar" style="margin: 0.5rem 0; padding: 0.5rem 0.75rem; background: #f8fafc; border-radius: 6px; border: 1px solid #e2e8f0;">
-        <div style="font-size: 0.75rem; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 0.35rem; display: flex; align-items: center; gap: 0.35rem;">
-            <span>📎</span> <span>Documents ({{ move.attachments.count }})</span>
-        </div>
-        <div style="display: flex; flex-wrap: wrap; gap: 0.4rem;">
-            {% for att in move.attachments.all %}
-            <a href="{% url 'core:download_attachment' trip.id att.id %}" class="btn btn-sm btn-outline" style="font-size: 0.78rem; padding: 0.2rem 0.55rem; display: inline-flex; align-items: center; gap: 0.35rem; text-decoration: none;" title="Download {{ att.file_name }}">
-                <span>📄</span>
-                <span style="max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ att.file_name }}</span>
-                <span style="font-size: 0.7rem; opacity: 0.7;">↓</span>
-            </a>
-            {% endfor %}
-        </div>
+    <div style="display:flex; flex-wrap:wrap; gap:0.4rem;">
+        {% for att in move.attachments.all %}
+        <a href="{% url 'core:download_attachment' trip.id att.id %}" class="btn btn-xs btn-outline" title="Download {{ att.file_name }}">
+            <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+            <span style="max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ att.file_name }}</span>
+        </a>
+        {% endfor %}
     </div>
     {% endif %}
 
@@ -119,221 +101,161 @@
 
         {% if move.has_confirmation_code %}
         <div class="code-box-container">
-            <span class="masked-code">••••••••</span>
-            <button type="button" class="btn btn-sm btn-outline" onclick="revealCode('move', '{{ move.id }}', this.parentElement)">Reveal Code</button>
+            <svg class="ui-icon ui-icon-sm" style="color:var(--text-muted);" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <span class="masked-code">••••••</span>
+            <button type="button" class="btn-copy" onclick="revealCode('move', '{{ move.id }}', this.parentElement)">Reveal</button>
         </div>
         {% endif %}
 
         {% if move.booking_link %}
-        <a href="{{ move.booking_link }}" target="_blank" class="btn btn-sm btn-secondary">Booking Link ↗</a>
+        <a href="{{ move.booking_link }}" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-outline">Booking ↗</a>
         {% endif %}
     </div>
     {% endif %}
 
-    <div class="card-attribution-bar">
-        <span class="attr-author">Added by <strong>@{{ move.created_by.handle|default:"traveler" }}</strong> · {{ move.created_at|date:"M d, Y" }}</span>
-        {% if move.updated_by and move.updated_by != move.created_by %}
-        <span class="attr-editor">· Last edited by <strong>@{{ move.updated_by.handle }}</strong> ({{ move.updated_at|timesince }} ago)</span>
-        {% elif move.updated_by and move.updated_at != move.created_at %}
-        <span class="attr-editor">· Edited {{ move.updated_at|timesince }} ago</span>
-        {% endif %}
+    <div class="card-attribution-bar" title="Added by @{{ move.created_by.handle|default:'traveler' }} on {{ move.created_at|date:'M d, Y' }}">
+        <span>@{{ move.created_by.handle|default:"traveler" }}</span>
     </div>
 </div>
 
-<!-- EDIT MOVE MODAL -->
+<!-- EDIT MOVE SLIDE-OVER DRAWER (SINGLE STEP) -->
 {% if can_edit or move.created_by == current_user %}
-<div id="editMoveModal_{{ move.id }}" class="modal-backdrop">
+<div id="editMoveModal_{{ move.id }}" class="modal-backdrop drawer-backdrop">
     <div class="modal-card">
-        <!-- STEP 1: STATUS QUESTION -->
-        <div class="item-status-step">
-            <div class="modal-header">
-                <div>
-                    <h3 class="modal-title">Edit Move: {{ move.title }}</h3>
-                    <p class="modal-subtitle">What is the status of this transit leg?</p>
-                </div>
-                <button type="button" class="modal-close" onclick="closeModal('editMoveModal_{{ move.id }}')">×</button>
+        <div class="modal-header">
+            <div>
+                <h3 class="modal-title">Edit move</h3>
+                <p class="modal-subtitle">{{ move.title }}</p>
             </div>
-            <div class="status-question-body">
-                <div class="status-choice-grid">
-                    <button type="button" class="status-choice-card choice-idea {% if move.status == 'IDEA' %}active{% endif %}" data-status="IDEA" onclick="selectItemStatus('editMoveModal_{{ move.id }}', 'IDEA')">
-                        <span class="status-choice-icon">💡</span>
-                        <div class="status-choice-info">
-                            <div class="status-choice-name-row">
-                                <span class="status-choice-name">Idea</span>
-                                <span class="status-choice-badge status-badge-idea">Idea</span>
-                                {% if move.status == 'IDEA' %}<span class="status-choice-current-tag">Current</span>{% endif %}
-                            </div>
-                            <div class="status-choice-desc">Exploratory route, flight idea, or price watch. Dates optional.</div>
-                        </div>
-                    </button>
-                    <button type="button" class="status-choice-card choice-confirmed {% if move.status == 'CONFIRMED' %}active{% endif %}" data-status="CONFIRMED" onclick="selectItemStatus('editMoveModal_{{ move.id }}', 'CONFIRMED')">
-                        <span class="status-choice-icon">📅</span>
-                        <div class="status-choice-info">
-                            <div class="status-choice-name-row">
-                                <span class="status-choice-name">Confirmed</span>
-                                <span class="status-choice-badge status-badge-confirmed">Confirmed</span>
-                                {% if move.status == 'CONFIRMED' %}<span class="status-choice-current-tag">Current</span>{% endif %}
-                            </div>
-                            <div class="status-choice-desc">Booked ticket or scheduled transit leg. Departure date required.</div>
-                        </div>
-                    </button>
-                    <button type="button" class="status-choice-card choice-complete {% if move.status == 'COMPLETE' %}active{% endif %}" data-status="COMPLETE" onclick="selectItemStatus('editMoveModal_{{ move.id }}', 'COMPLETE')">
-                        <span class="status-choice-icon">🏁</span>
-                        <div class="status-choice-info">
-                            <div class="status-choice-name-row">
-                                <span class="status-choice-name">Complete</span>
-                                <span class="status-choice-badge status-badge-complete">Complete</span>
-                                {% if move.status == 'COMPLETE' %}<span class="status-choice-current-tag">Current</span>{% endif %}
-                            </div>
-                            <div class="status-choice-desc">Past or concluded transit leg preserved in your trip history.</div>
-                        </div>
-                    </button>
-                </div>
-            </div>
-            <div class="modal-footer" style="display: flex; justify-content: space-between;">
-                <button type="button" class="btn btn-secondary" onclick="closeModal('editMoveModal_{{ move.id }}')">Cancel</button>
-                <button type="button" class="btn btn-primary" onclick="continueToFormStep('editMoveModal_{{ move.id }}')">Continue to Edit Details →</button>
-            </div>
+            <button type="button" class="modal-close" onclick="closeModal('editMoveModal_{{ move.id }}')" aria-label="Close">
+                <svg class="ui-icon" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
         </div>
 
-        <!-- STEP 2: THE FORM -->
-        <div class="item-form-step" style="display: none;">
-            <div class="modal-header">
-                <div>
-                    <h3 class="modal-title">Edit Move: {{ move.title }}</h3>
-                    <p class="modal-subtitle">Update route, timings, and transit details.</p>
-                </div>
-                <button type="button" class="modal-close" onclick="closeModal('editMoveModal_{{ move.id }}')">×</button>
+        <form method="POST" action="{% url 'core:edit_move' trip.id move.id %}" enctype="multipart/form-data" class="modal-form">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="">
+            <input type="hidden" name="status" value="{{ move.status }}">
+
+            <div class="status-segmented-track" role="group" aria-label="Item Status">
+                <button type="button" class="status-segment-btn {% if move.status == 'IDEA' %}active{% endif %}" data-status="IDEA" aria-pressed="{% if move.status == 'IDEA' %}true{% else %}false{% endif %}" onclick="selectItemStatus('editMoveModal_{{ move.id }}', 'IDEA', false)">
+                    <span class="segment-dot segment-dot-idea"></span> Idea
+                </button>
+                <button type="button" class="status-segment-btn {% if move.status == 'CONFIRMED' %}active{% endif %}" data-status="CONFIRMED" aria-pressed="{% if move.status == 'CONFIRMED' %}true{% else %}false{% endif %}" onclick="selectItemStatus('editMoveModal_{{ move.id }}', 'CONFIRMED', false)">
+                    <span class="segment-dot segment-dot-confirmed"></span> Confirmed
+                </button>
+                <button type="button" class="status-segment-btn {% if move.status == 'COMPLETE' %}active{% endif %}" data-status="COMPLETE" aria-pressed="{% if move.status == 'COMPLETE' %}true{% else %}false{% endif %}" onclick="selectItemStatus('editMoveModal_{{ move.id }}', 'COMPLETE', false)">
+                    <span class="segment-dot segment-dot-complete"></span> Complete
+                </button>
             </div>
-            <form method="POST" action="{% url 'core:edit_move' trip.id move.id %}" enctype="multipart/form-data" class="modal-form">
-                {% csrf_token %}
-                <input type="hidden" name="next" value="">
-                <input type="hidden" name="status" value="{{ move.status }}">
 
-                <!-- Status Flow Bar -->
-                <div class="status-flow-bar">
-                    <div class="status-flow-current">
-                        <span>Status:</span>
-                        <span class="status-choice-badge {% if move.status == 'CONFIRMED' %}status-badge-confirmed{% elif move.status == 'COMPLETE' %}status-badge-complete{% else %}status-badge-idea{% endif %} status-flow-badge">{{ move.status|title }}</span>
-                    </div>
-                    <button type="button" class="status-flow-btn" onclick="backToStatusStep('editMoveModal_{{ move.id }}')">
-                        ← Change Status
-                    </button>
+            <div class="form-row">
+                <div class="form-col" style="flex: 2;">
+                    <label class="form-label">Transport Name <span class="required">*</span></label>
+                    <input type="text" name="title" class="form-control" value="{{ move.title }}" required>
+                </div>
+                <div class="form-col">
+                    <label class="form-label">Type</label>
+                    <select name="mode" class="form-control">
+                        <option value="Planes" {% if move.mode == 'Planes' or move.mode == 'Flight' %}selected{% endif %}>Planes</option>
+                        <option value="Trains" {% if move.mode == 'Trains' or move.mode == 'Train' %}selected{% endif %}>Trains</option>
+                        <option value="Car" {% if move.mode == 'Car' %}selected{% endif %}>Car</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-col">
+                    <label class="form-label">
+                        Departure Date
+                        <span class="move-date-required required" {% if move.status != 'CONFIRMED' and move.status != 'COMPLETE' %}style="display: none;"{% endif %}>*</span>
+                    </label>
+                    <input type="date" name="date" class="form-control" value="{{ move.departure_time|date:'Y-m-d' }}" {% if move.status == 'CONFIRMED' or move.status == 'COMPLETE' %}required{% endif %}>
+                </div>
+                <div class="form-col">
+                    <label class="form-label">Departure Time <small class="text-muted">(Optional)</small></label>
+                    <input type="time" name="time" class="form-control" value="{{ move.departure_time_str }}">
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-col">
+                    <label class="form-label">Origin</label>
+                    <input type="text" name="origin_address" class="form-control" value="{{ move.origin_address|default:'' }}" placeholder="Airport, station, or address">
+                </div>
+                <div class="form-col">
+                    <label class="form-label">Destination</label>
+                    <input type="text" name="destination_address" class="form-control" value="{{ move.destination_address|default:'' }}" placeholder="Airport, station, or address">
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Link</label>
+                <input type="url" name="booking_link" class="form-control" value="{{ move.booking_link|default:'' }}" placeholder="https://...">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Notes</label>
+                <textarea name="flexibility_notes" class="form-control" rows="2" placeholder="Layover window, pickup instructions...">{{ move.flexibility_notes|default:'' }}</textarea>
+            </div>
+
+            <div class="form-group" style="margin: 0.75rem 0;">
+                <button type="button" class="btn btn-sm btn-ghost btn-toggle-more-options" id="btnToggleEditMoveMoreOptions_{{ move.id }}" onclick="toggleEditMoveMoreOptions('{{ move.id }}')">
+                    <span class="more-options-text">More Options</span>
+                    <span class="more-options-chevron">▾</span>
+                </button>
+            </div>
+
+            <div id="editMoveMoreOptionsContent_{{ move.id }}" class="more-options-content" style="display: none;">
+                <div class="form-group">
+                    <label class="form-label">Company</label>
+                    <input type="text" name="company" class="form-control" value="{{ move.company|default:'' }}" placeholder="e.g. Icelandair, Trenitalia, Hertz">
                 </div>
 
                 <div class="form-row">
-                    <div class="form-col" style="flex: 2;">
-                        <label class="form-label">Transport Name <span class="required">*</span></label>
-                        <input type="text" name="title" class="form-control" value="{{ move.title }}" required>
+                    <div class="form-col">
+                        <label class="form-label">Price ($)</label>
+                        <input type="number" step="0.01" name="price" class="form-control" value="{{ move.price|default:'' }}" placeholder="350.00">
                     </div>
                     <div class="form-col">
-                        <label class="form-label">Type</label>
-                        <select name="mode" class="form-control">
-                            <option value="Planes" {% if move.mode == 'Planes' or move.mode == 'Flight' %}selected{% endif %}>Planes</option>
-                            <option value="Trains" {% if move.mode == 'Trains' or move.mode == 'Train' %}selected{% endif %}>Trains</option>
-                            <option value="Car" {% if move.mode == 'Car' %}selected{% endif %}>Car</option>
-                        </select>
-                    </div>
-                </div>
-
-                <div class="form-row">
-                    <div class="form-col">
-                        <label class="form-label">Origin</label>
-                        <input type="text" name="origin_address" class="form-control" value="{{ move.origin_address|default:'' }}" placeholder="Airport, station, or address">
-                    </div>
-                    <div class="form-col">
-                        <label class="form-label">Destination</label>
-                        <input type="text" name="destination_address" class="form-control" value="{{ move.destination_address|default:'' }}" placeholder="Airport, station, or address">
+                        <label class="form-label">Confirmation / Reference</label>
+                        <input type="text" name="confirmation_code" class="form-control" placeholder="Leave blank to keep existing">
                     </div>
                 </div>
 
                 <div class="form-group">
-                    <label class="form-label">Link</label>
-                    <input type="url" name="booking_link" class="form-control" value="{{ move.booking_link|default:'' }}" placeholder="https://...">
+                    <label class="form-label">Upload Documents <small class="text-muted">(PDF, PNG, JPG)</small></label>
+                    <input type="file" name="documents" class="form-control" multiple accept=".pdf,.png,.jpg,.jpeg">
                 </div>
+            </div>
 
-                <div class="form-group">
-                    <label class="form-label">Notes</label>
-                    <textarea name="flexibility_notes" class="form-control" rows="2" placeholder="Layover window, pickup instructions, buffer...">{{ move.flexibility_notes|default:'' }}</textarea>
-                </div>
-
-                <!-- More Options Toggle Button -->
-                <div class="form-group" style="margin: 0.85rem 0;">
-                    <button type="button" class="btn btn-outline btn-toggle-more-options" id="btnToggleEditMoveMoreOptions_{{ move.id }}" onclick="toggleEditMoveMoreOptions('{{ move.id }}')">
-                        <span>⚙️</span>
-                        <span class="more-options-text">More Options</span>
-                        <span class="more-options-chevron">▾</span>
-                    </button>
-                </div>
-
-                <!-- More Options Expandable Section -->
-                <div id="editMoveMoreOptionsContent_{{ move.id }}" class="more-options-content" style="display: none;">
-                    <div class="form-row">
-                        <div class="form-col">
-                            <label class="form-label">
-                                Departure Date
-                                <span class="move-date-required text-danger" {% if move.status != 'CONFIRMED' and move.status != 'COMPLETE' %}style="display: none;"{% endif %}>*</span>
-                            </label>
-                            <input type="date" name="date" class="form-control" value="{{ move.departure_time|date:'Y-m-d' }}" {% if move.status == 'CONFIRMED' or move.status == 'COMPLETE' %}required{% endif %}>
-                        </div>
-                        <div class="form-col">
-                            <label class="form-label">Departure Time <small class="text-muted">(Planes & Trains)</small></label>
-                            <input type="time" name="time" class="form-control" value="{{ move.departure_time_str }}">
-                        </div>
-                    </div>
-
-                    <div class="form-group">
-                        <label class="form-label">Company <small class="text-muted">(if applicable)</small></label>
-                        <input type="text" name="company" class="form-control" value="{{ move.company|default:'' }}" placeholder="e.g. Icelandair, Trenitalia, Hertz">
-                    </div>
-
-                    <div class="form-row">
-                        <div class="form-col">
-                            <label class="form-label">Price ($)</label>
-                            <input type="number" step="0.01" name="price" class="form-control" value="{{ move.price|default:'' }}" placeholder="e.g. 350.00">
-                        </div>
-                        <div class="form-col">
-                            <label class="form-label">Confirmation Code</label>
-                            <input type="text" name="confirmation_code" class="form-control" placeholder="Leave blank to keep existing">
-                        </div>
-                    </div>
-
-                    <div class="form-group">
-                        <label class="form-label" style="display: flex; align-items: center; gap: 0.35rem;">
-                            <span>📎</span>
-                            <span>Upload Documents</span>
-                            <small class="text-muted">(PDF, PNG, JPG)</small>
-                        </label>
-                        <input type="file" name="documents" class="form-control" multiple accept=".pdf,.png,.jpg,.jpeg">
-                        <small class="text-muted" style="display: block; margin-top: 0.35rem; font-size: 0.8rem;">
-                            Upload tickets, boarding passes, or rental agreements to the Secure Vault.
-                        </small>
-                    </div>
-                </div>
-
-                <div class="modal-footer">
+            <div class="modal-footer" style="justify-content: space-between;">
+                <button type="button" class="btn btn-ghost btn-sm" style="color: var(--danger);" onclick="closeModal('editMoveModal_{{ move.id }}'); openDeleteItemModal('move', '{{ move.id }}')">Delete</button>
+                <div style="display:flex; gap:0.5rem;">
                     <button type="button" class="btn btn-secondary" onclick="closeModal('editMoveModal_{{ move.id }}')">Cancel</button>
                     <button type="submit" class="btn btn-primary">Save Changes</button>
                 </div>
-            </form>
-        </div>
+            </div>
+        </form>
     </div>
 </div>
 
 <!-- DELETE MOVE MODAL -->
 <div id="deleteMoveModal_{{ move.id }}" class="modal-backdrop">
-    <div class="modal-card">
+    <div class="modal-card" style="max-width: 420px;">
         <div class="modal-header">
-            <h3 class="modal-title text-danger">Delete Move?</h3>
-            <button type="button" class="modal-close" onclick="closeModal('deleteMoveModal_{{ move.id }}')">×</button>
+            <h3 class="modal-title">Delete move?</h3>
+            <button type="button" class="modal-close" onclick="closeModal('deleteMoveModal_{{ move.id }}')" aria-label="Close">
+                <svg class="ui-icon" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
         </div>
         <form method="POST" action="{% url 'core:delete_move' trip.id move.id %}" class="modal-form">
             {% csrf_token %}
             <input type="hidden" name="next" value="">
-            <p>Are you sure you want to remove <strong>"{{ move.title }}"</strong> from this trip?</p>
+            <p style="color:var(--text-secondary); font-size:0.9rem;">Remove <strong>"{{ move.title }}"</strong> from this TripSpace?</p>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" onclick="closeModal('deleteMoveModal_{{ move.id }}')">Cancel</button>
-                <button type="submit" class="btn btn-danger">Yes, Delete</button>
+                <button type="submit" class="btn btn-danger">Delete</button>
             </div>
         </form>
     </div>

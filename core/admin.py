@@ -3,6 +3,7 @@ from .models import (
     UserProfile, Trip, TripMember, Stay, Move, Taste, Play,
     Attachment, OAuthIdentity, SecurityAuditLog,
     PotentialTrip, PollParticipant, PollOption, PollVote, PollComment,
+    BetaFeedback,
 )
 
 
@@ -167,4 +168,13 @@ class PollVoteAdmin(admin.ModelAdmin):
 class PollCommentAdmin(admin.ModelAdmin):
     list_display = ('author_name', 'potential_trip', 'option', 'created_at')
     search_fields = ('author_name', 'body')
+
+
+@admin.register(BetaFeedback)
+class BetaFeedbackAdmin(admin.ModelAdmin):
+    list_display = ('category', 'sender_display', 'page_url', 'app_env', 'email_sent', 'created_at')
+    list_filter = ('category', 'email_sent', 'app_env')
+    search_fields = ('message', 'sender_name', 'page_url', 'user__handle', 'user__email')
+    readonly_fields = ('id', 'created_at', 'email_sent', 'email_error')
+    ordering = ('-created_at',)
 
