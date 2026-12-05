@@ -183,6 +183,68 @@ class OAuthFeatureFlagTests(TestCase):
         # Identity still exists because unlink was blocked
         self.assertTrue(OAuthIdentity.objects.filter(user=user_no_pass, provider='google').exists())
 
+    @override_settings(
+        DEBUG=True,
+        ENABLE_GOOGLE_OAUTH=True,
+        GOOGLE_CLIENT_ID='',
+        GOOGLE_CLIENT_SECRET=''
+    )
+    def test_dev_simulator_existing_user_with_stale_oauth_identity(self):
+        """Simulator login succeeds even when an existing user already has a stale Google OAuthIdentity UID."""
+        import hashlib
+
+        # Simulate a legacy/stale UID (such as one seeded from a prior PYTHONHASHSEED)
+        OAuthIdentity.objects.create(
+            user=self.user,
+            provider='google',
+            uid='sim-google-4606584460826464786',
+            email=self.user.email,
+        )
+
+        expected_uid = f"sim-google-{hashlib.sha256(self.user.email.encode('utf-8')).hexdigest()[:24]}"
+
+        response = self.client.post(reverse('oauth:google_dev_callback'), {
+            'email': self.user.email,
+            'name': self.user.full_name,
+        })
+        self.assertRedirects(response, reverse('core:dashboard'))
+        self.assertEqual(self.client.session.get('user_id'), str(self.user.id))
+
+        identities = OAuthIdentity.objects.filter(user=self.user, provider='google')
+        self.assertEqual(identities.count(), 1)
+        self.assertEqual(identities.first().uid, expected_uid)
+
+        # Subsequent login after logout matches directly by deterministic UID
+        self.client.get(reverse('core:logout'))
+        second_response = self.client.post(reverse('oauth:google_dev_callback'), {
+            'email': self.user.email,
+            'name': self.user.full_name,
+        })
+        self.assertRedirects(second_response, reverse('core:dashboard'))
+        self.assertEqual(self.client.session.get('user_id'), str(self.user.id))
+
+    def test_authenticate_or_link_updates_existing_google_identity_on_email_match(self):
+        """Matching an existing user by email updates an existing Google OAuthIdentity instead of violating uq_oauth_user_provider."""
+        from core.oauth import authenticate_or_link_google_user
+
+        OAuthIdentity.objects.create(
+            user=self.user,
+            provider='google',
+            uid='old-google-sub-123',
+            email=self.user.email,
+        )
+
+        user, action = authenticate_or_link_google_user({
+            'sub': 'new-google-sub-456',
+            'email': self.user.email,
+            'email_verified': True,
+            'name': self.user.full_name,
+        })
+        self.assertEqual(user.id, self.user.id)
+        self.assertEqual(action, 'logged_in')
+        identity = OAuthIdentity.objects.get(user=self.user, provider='google')
+        self.assertEqual(identity.uid, 'new-google-sub-456')
+
 
 class TripAuthorizationTests(TestCase):
     def setUp(self):
